@@ -2,6 +2,7 @@
 
 #include "audio_engine.h"
 #include "dsp_worker.h"
+#include "reporter.h"
 #include "settings.h"
 
 #include <cstdint>
@@ -10,7 +11,7 @@
 
 class MondrianUI {
 public:
-    MondrianUI(AppSettings& settings, AudioEngine& audio, DspWorker& dsp);
+    MondrianUI(AppSettings& settings, AudioEngine& audio, DspWorker& dsp, Reporter& reporter);
     ~MondrianUI();
 
     void init_gl();
@@ -34,6 +35,7 @@ private:
     AppSettings& settings_;
     AudioEngine& audio_;
     DspWorker& dsp_;
+    Reporter& reporter_;
 
     AudioDeviceLists devices_;
     std::vector<std::string> com_ports_;
@@ -43,6 +45,7 @@ private:
     char smartsdr_host_buf_[128]{};
     char rigctld_host_buf_[128]{};
     char record_folder_buf_[512]{};
+    char report_msg_buf_[101]{};
 
     bool loopback_ = false;
     bool record_rx_ = false;

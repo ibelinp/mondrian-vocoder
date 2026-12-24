@@ -1,4 +1,4 @@
-Mondrian for Windows (Portable) v1.2
+Mondrian for Windows (Portable) v1.3
 ====================================
 
 1. What This Zip Contains
@@ -230,6 +230,11 @@ You can test Mondrian end-to-end using only your PC mic and headphones:
   - Live Map : Check Pieter N4IP's live map, "HF Digital Voice Reporter"
     (https://hamdv.rfcake.com), to see who is on Mondrian, Escher, NORA, and
     FreeDV right now and on what frequency.
+  - Opt-in Reporting : Check "Report to hamdv.rfcake.com" in the left panel
+    (off by default) to report your station to the public map (shows your
+    callsign, grid, frequency, and heard stations). Requires a valid callsign
+    and 4- or 6-character grid, and only connects while Hamlib rigctld or
+    SmartSDR CAT is connected, audio is running, and Local Loopback is off.
   - Sideband : Use USB on all HF bands (per Mondrian's waveform spec, matching
     FreeDV RADEV2).
   - Common US / Region 2 HF digital voice watering holes (USB, +/- QRM):

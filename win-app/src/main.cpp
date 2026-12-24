@@ -11,6 +11,7 @@
 
 #include "audio_engine.h"
 #include "dsp_worker.h"
+#include "reporter.h"
 #include "settings.h"
 #include "version.h"
 #include "ui.h"
@@ -74,7 +75,10 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
         DspWorker dsp(audio);
         dsp.start();
 
-        MondrianUI ui(settings, audio, dsp);
+        Reporter reporter;
+        reporter.start();
+
+        MondrianUI ui(settings, audio, dsp, reporter);
         ui.init_gl();
 
         while (!glfwWindowShouldClose(window)) {
@@ -107,6 +111,7 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
         save_settings(settings);
 
         // Guaranteed unkey and clean shutdown
+        reporter.stop();
         dsp.set_ptt_requested(false);
         audio.stop();
         dsp.notify_audio_stopped();

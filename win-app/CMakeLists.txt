@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(MondrianWin VERSION 1.2.0 LANGUAGES C CXX RC)
+project(MondrianWin VERSION 1.3.0 LANGUAGES C CXX RC)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -95,6 +95,8 @@ add_executable(Mondrian WIN32
     src/main.cpp
     src/settings.cpp
     src/ptt.cpp
+    src/reporter_protocol.cpp
+    src/reporter.cpp
     src/audio_engine.cpp
     src/dsp_worker.cpp
     src/ui.cpp
@@ -121,6 +123,7 @@ target_link_libraries(Mondrian PRIVATE
     winmm
     ole32
     ws2_32
+    winhttp
     shell32
     uuid
 )
@@ -140,3 +143,20 @@ endif()
 target_link_libraries(mondrian_selftest PRIVATE
     mondrian_core
 )
+
+# ---- Mondrian reporter offline protocol unit test ----
+add_executable(mondrian_reporter_test
+    src/reporter_test.cpp
+    src/reporter_protocol.cpp
+)
+target_include_directories(mondrian_reporter_test PRIVATE
+    src
+)
+target_compile_definitions(mondrian_reporter_test PRIVATE
+    NOMINMAX
+    WIN32_LEAN_AND_MEAN
+    _CRT_SECURE_NO_WARNINGS
+)
+if(MSVC)
+    target_compile_options(mondrian_reporter_test PRIVATE /W3)
+endif()

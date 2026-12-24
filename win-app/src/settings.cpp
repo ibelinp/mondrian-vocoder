@@ -295,6 +295,8 @@ static std::string serialize_settings(const AppSettings& s) {
     f << "  \"serial_invert\": " << (s.serial_invert ? "true" : "false") << ",\n";
     f << "  \"tx_timeout_sec\": " << s.tx_timeout_sec << ",\n";
     f << "  \"record_folder\": \"" << json_escape(s.record_folder) << "\",\n";
+    f << "  \"report_enabled\": " << (s.report_enabled ? "true" : "false") << ",\n";
+    f << "  \"report_message\": \"" << json_escape(s.report_message) << "\",\n";
     f << "  \"window_width\": " << s.window_width << ",\n";
     f << "  \"window_height\": " << s.window_height << "\n";
     f << "}\n";
@@ -406,6 +408,10 @@ void load_settings(AppSettings& s) {
     get_int("tx_timeout_sec", s.tx_timeout_sec, 10, 3600);
     get_str("record_folder", s.record_folder);
     if (s.record_folder.empty()) s.record_folder = get_default_record_folder();
+
+    get_bool("report_enabled", s.report_enabled);
+    get_str("report_message", s.report_message);
+    if (s.report_message.size() > 100) s.report_message.resize(100);
 
     get_int("window_width", s.window_width, 640, 7680);
     get_int("window_height", s.window_height, 480, 4320);

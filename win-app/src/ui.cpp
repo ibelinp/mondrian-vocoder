@@ -71,13 +71,14 @@ static void colormap_rgba(float v, uint8_t& r, uint8_t& g, uint8_t& b) {
     b = (uint8_t)std::clamp(fb * 255.0f, 0.0f, 255.0f);
 }
 
-MondrianUI::MondrianUI(AppSettings& settings, AudioEngine& audio, DspWorker& dsp)
-    : settings_(settings), audio_(audio), dsp_(dsp) {
+MondrianUI::MondrianUI(AppSettings& settings, AudioEngine& audio, DspWorker& dsp, Reporter& reporter)
+    : settings_(settings), audio_(audio), dsp_(dsp), reporter_(reporter) {
     std::snprintf(callsign_buf_, sizeof(callsign_buf_), "%s", settings_.callsign.c_str());
     std::snprintf(grid_buf_, sizeof(grid_buf_), "%s", settings_.grid.c_str());
     std::snprintf(smartsdr_host_buf_, sizeof(smartsdr_host_buf_), "%s", settings_.smartsdr_host.c_str());
     std::snprintf(rigctld_host_buf_, sizeof(rigctld_host_buf_), "%s", settings_.rigctld_host.c_str());
     std::snprintf(record_folder_buf_, sizeof(record_folder_buf_), "%s", settings_.record_folder.c_str());
+    std::snprintf(report_msg_buf_, sizeof(report_msg_buf_), "%s", settings_.report_message.c_str());
 
     refresh_devices_and_ports();
     apply_smart_audio_defaults();
@@ -603,6 +604,7 @@ void MondrianUI::draw_setup_guide_modal() {
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled("https://hamdv.rfcake.com");
         ImGui::Spacing();
+        bullet_wrapped("Opt-in Reporting: check \"Report to hamdv.rfcake.com\" in the left panel (off by default) to show your station on the public map. The public map shows your callsign, grid, frequency, and heard stations. Requires a valid callsign and 4- or 6-character grid, and only connects while Hamlib rigctld or SmartSDR CAT is active, audio is running, and Local Loopback is off.");
         bullet_wrapped("Mode: use USB on all HF bands (per Mondrian's waveform spec, matching FreeDV RADEV2).");
         bullet_wrapped("Common US / Region 2 HF digital voice watering holes (USB, +/- QRM): 3.850, 7.177 / 7.197, 14.236, and 28.330 MHz.");
         bullet_wrapped("Note: these are shared HF DV calling frequencies (there are no official Mondrian-only frequencies yet). Stay off 60m in the US (Part 97 restricts 60m phone to J3E).");
@@ -918,6 +920,42 @@ void MondrianUI::render() {
 
     ImGui::Separator();
 
+    // HF Digital Voice Reporter (opt-in)
+    {
+        static const char* kReporterNote =
+            "Public map: shows your callsign, grid, frequency, and heard stations on hamdv.rfcake.com.";
+        if (ImGui::Checkbox("Report to hamdv.rfcake.com", &settings_.report_enabled)) {
+            settings_dirty = true;
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", kReporterNote);
+        }
+        ImGui::TextWrapped("%s", kReporterNote);
+
+        ImGui::TextDisabled("Status Message (optional, max 100 chars)");
+        ImGui::PushItemWidth(-1.0f);
+        if (ImGui::InputText("##ReportMsg", report_msg_buf_, sizeof(report_msg_buf_))) {
+            settings_.report_message = report_msg_buf_;
+            settings_dirty = true;
+        }
+        ImGui::PopItemWidth();
+
+        std::string rep_status = reporter_.status_text();
+        ImGui::Text("Reporter:");
+        ImGui::SameLine();
+        if (rep_status == "Connected") {
+            ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.45f, 1.0f), "%s", rep_status.c_str());
+        } else if (rep_status.rfind("Refused:", 0) == 0) {
+            ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.30f, 1.0f), "%s", rep_status.c_str());
+        } else if (rep_status == "Off") {
+            ImGui::TextDisabled("%s", rep_status.c_str());
+        } else {
+            ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f), "%s", rep_status.c_str());
+        }
+    }
+
+    ImGui::Separator();
+
     // RX Speech WAV Recorder
     ImGui::Text("RX Speech Recorder (16 kHz WAV)");
     if (ImGui::Checkbox("Record RX Speech", &record_rx_)) {
@@ -993,6 +1031,30 @@ void MondrianUI::render() {
 
     ImGui::EndChild(); // RightBench
     ImGui::End();      // MondrianRoot
+
+    // Update Reporter state (non-blocking)
+    {
+        ReporterConfig rcfg;
+        rcfg.enabled = settings_.report_enabled;
+        rcfg.callsign = settings_.callsign;
+        rcfg.grid = settings_.grid;
+        rcfg.status_message = settings_.report_message;
+        rcfg.ptt_backend = settings_.ptt_backend;
+        rcfg.smartsdr_host = settings_.smartsdr_host;
+        rcfg.smartsdr_port = settings_.smartsdr_port;
+        rcfg.rigctld_host = settings_.rigctld_host;
+        rcfg.rigctld_port = settings_.rigctld_port;
+        rcfg.audio_running = audio_running;
+        rcfg.loopback = loopback_;
+        reporter_.update_config(rcfg);
+
+        ReporterRadioInput rin;
+        rin.transmitting = snap.tx_active || snap.tx_external;
+        rin.rx_sync = snap.sync;
+        rin.rx_callsign = snap.rx_callsign;
+        rin.rx_snr_db = snap.snr_db;
+        reporter_.update_radio_input(rin);
+    }
 
     if (settings_dirty) {
         save_settings(settings_);

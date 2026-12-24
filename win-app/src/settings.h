@@ -35,6 +35,9 @@ struct AppSettings {
     int tx_timeout_sec = 180;
     std::string record_folder;
 
+    bool report_enabled = false;
+    std::string report_message;
+
     int window_width = 1280;
     int window_height = 800;
 };

@@ -41,7 +41,8 @@ jobs:
           $forbidden = @('VCRUNTIME140.dll', 'VCRUNTIME140_1.dll', 'MSVCP140.dll')
           $exes = @(
             'win-app\build\bin\Release\Mondrian.exe',
-            'win-app\build\bin\Release\mondrian_selftest.exe'
+            'win-app\build\bin\Release\mondrian_selftest.exe',
+            'win-app\build\bin\Release\mondrian_reporter_test.exe'
           )
 
           foreach ($exe in $exes) {
@@ -84,6 +85,17 @@ jobs:
             exit $LASTEXITCODE
           }
 
+      - name: Run reporter protocol unit tests (offline)
+        shell: pwsh
+        run: |
+          $reptest = Resolve-Path 'win-app\build\bin\Release\mondrian_reporter_test.exe'
+          Write-Host "=== Reporter protocol unit tests ==="
+          & $reptest
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "Reporter protocol unit tests failed (exit code $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
+
       - name: Package portable zip
         shell: pwsh
         run: |
@@ -121,10 +133,10 @@ jobs:
 
           Copy-Item 'win-app\build\bin\Release\mondrian_selftest.exe' 'dist-selftest\mondrian_selftest.exe'
 
-      - name: Upload Mondrian-v1.2-win64 artifact
+      - name: Upload Mondrian-v1.3-win64 artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Mondrian-v1.2-win64
+          name: Mondrian-v1.3-win64
           path: dist/Mondrian-*-win64.zip
           if-no-files-found: error
 
