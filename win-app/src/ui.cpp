@@ -6,6 +6,7 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -77,6 +78,7 @@ MondrianUI::MondrianUI(AppSettings& settings, AudioEngine& audio, DspWorker& dsp
     std::snprintf(record_folder_buf_, sizeof(record_folder_buf_), "%s", settings_.record_folder.c_str());
 
     refresh_devices_and_ports();
+    apply_smart_audio_defaults();
     audio_.set_tx_drive_db(settings_.tx_drive_db);
     audio_.set_rx_volume_pct(settings_.rx_volume);
     dsp_.set_tx_timeout_sec(settings_.tx_timeout_sec);
@@ -117,6 +119,71 @@ void MondrianUI::refresh_devices_and_ports() {
     com_ports_ = PttController::enumerate_com_ports();
 }
 
+static std::string to_lower_ascii(const std::string& s) {
+    std::string out = s;
+    for (char& c : out) {
+        c = (char)std::tolower((unsigned char)c);
+    }
+    return out;
+}
+
+static bool contains_ci(const std::string& haystack, const char* needle_lower) {
+    return to_lower_ascii(haystack).find(needle_lower) != std::string::npos;
+}
+
+static bool contains_rx1_ci(const std::string& name) {
+    std::string low = to_lower_ascii(name);
+    const std::string target = "rx 1";
+    size_t pos = 0;
+    while ((pos = low.find(target, pos)) != std::string::npos) {
+        size_t after = pos + target.size();
+        if (after >= low.size() || !std::isdigit((unsigned char)low[after])) {
+            return true;
+        }
+        pos += 1;
+    }
+    return false;
+}
+
+void MondrianUI::apply_smart_audio_defaults() {
+    // Only fill unset (empty) device slots; never override a saved non-empty device.
+    if (settings_.mic_device.empty() && contains_ci(devices_.default_capture_name, "dax")) {
+        for (const auto& name : devices_.capture_names) {
+            if (!contains_ci(name, "dax")) {
+                settings_.mic_device = name;
+                break;
+            }
+        }
+    }
+
+    if (settings_.speaker_device.empty() && contains_ci(devices_.default_playback_name, "dax")) {
+        for (const auto& name : devices_.playback_names) {
+            if (!contains_ci(name, "dax")) {
+                settings_.speaker_device = name;
+                break;
+            }
+        }
+    }
+
+    if (settings_.radio_rx_device.empty()) {
+        for (const auto& name : devices_.capture_names) {
+            if (contains_ci(name, "dax") && contains_rx1_ci(name)) {
+                settings_.radio_rx_device = name;
+                break;
+            }
+        }
+    }
+
+    if (settings_.radio_tx_device.empty()) {
+        for (const auto& name : devices_.playback_names) {
+            if (contains_ci(name, "dax") && contains_ci(name, "tx")) {
+                settings_.radio_tx_device = name;
+                break;
+            }
+        }
+    }
+}
+
 void MondrianUI::apply_ptt_config() {
     PttConfig cfg;
     cfg.backend = settings_.ptt_backend;
@@ -127,6 +194,7 @@ void MondrianUI::apply_ptt_config() {
     cfg.serial_port = settings_.serial_port;
     cfg.serial_line = settings_.serial_line;
     cfg.serial_invert = settings_.serial_invert;
+    cfg.follow_radio_ptt = settings_.follow_radio_ptt;
     dsp_.request_ptt_config(cfg);
 }
 
@@ -345,6 +413,190 @@ void MondrianUI::draw_about_modal() {
     }
 }
 
+void MondrianUI::draw_setup_guide_modal() {
+    if (show_setup_guide_) {
+        if (!ImGui::IsPopupOpen("Setup Guide")) {
+            ImGui::OpenPopup("Setup Guide");
+        }
+        show_setup_guide_ = false;
+    }
+    ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(760, 560), ImGuiCond_Appearing);
+    if (ImGui::BeginPopupModal("Setup Guide", nullptr, ImGuiWindowFlags_None)) {
+        const ImVec4 heading_col(0.45f, 0.82f, 1.0f, 1.0f);
+        auto bullet_wrapped = [](const char* text) {
+            ImGui::Bullet();
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s", text);
+        };
+
+        ImGui::TextColored(heading_col, "Local Loopback check (test without a radio)");
+        ImGui::TextWrapped(
+            "Pick Operator Mic In and Operator Speaker Out (headphones), enter Callsign + 4-character Grid, "
+            "enable Local Loopback, click Start Audio, hold Spacebar and speak to verify mic level, decode "
+            "and voice playback.");
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        static const char* kRadioTypes[] = {
+            "FlexRadio (SmartSDR / AetherSDR)",
+            "Icom IC-7300 & IC-7300MK2",
+            "Icom IC-705 & IC-7610",
+            "Yaesu FT-710 / FT-DX10 / FT-DX101",
+            "Yaesu FT-DX3000",
+            "Yaesu FT-DX5000",
+            "Yaesu FT-991A",
+            "Yaesu FT-891",
+            "Kenwood TS-590S / TS-590SG & TS-890S",
+            "Elecraft K3 / K3S & K4",
+            "Xiegu G90 & X6100",
+            "Other SSB / Soundcard (Generic)"
+        };
+        constexpr int kNumRadioTypes = (int)(sizeof(kRadioTypes) / sizeof(kRadioTypes[0]));
+        if (setup_guide_radio_idx_ < 0 || setup_guide_radio_idx_ >= kNumRadioTypes) {
+            setup_guide_radio_idx_ = 0;
+        }
+        ImGui::Text("Radio Type:");
+        ImGui::SameLine();
+        ImGui::PushItemWidth(-1.0f);
+        if (ImGui::BeginCombo("##SetupGuideRadioType", kRadioTypes[setup_guide_radio_idx_], ImGuiComboFlags_HeightLarge)) {
+            for (int i = 0; i < kNumRadioTypes; ++i) {
+                bool sel = (setup_guide_radio_idx_ == i);
+                if (ImGui::Selectable(kRadioTypes[i], sel)) {
+                    setup_guide_radio_idx_ = i;
+                }
+                if (sel) {
+                    ImGui::SetItemDefaultFocus();
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::PopItemWidth();
+        ImGui::Spacing();
+
+        ImGui::BeginChild("SetupGuideScroll", ImVec2(0, -36), true);
+
+        if (setup_guide_radio_idx_ == 0) {
+            ImGui::TextColored(heading_col, "FlexRadio (SmartSDR / AetherSDR)");
+            ImGui::Spacing();
+            bullet_wrapped("Turn Local Loopback off. Radio RX In = DAX RX 1, Radio TX Out = DAX TX. Keep DAX.exe running.");
+            bullet_wrapped("Mode DIGU (or USB), filter at least 2.4 kHz wide (recommended 100-2800 Hz or 100-3100 Hz).");
+            bullet_wrapped("Speech Processor / Compander / TX EQ: OFF. Turn DAX ON in the TX profile; save as a dedicated \"Mondrian\" TX profile.");
+            bullet_wrapped("PTT, Spacebar / UI PTT: SmartSDR users select SmartSDR CAT TCP (127.0.0.1:5002, matching Slice A's CAT TCP port) or a SmartSDR CAT virtual COM RTS/DTR port. AetherSDR users select Hamlib rigctld TCP (127.0.0.1:4532).");
+            bullet_wrapped("Optional hardware footswitch / external PTT: enable Follow Radio PTT (Footswitch) so keying via the radio's RCA PTT jack, hand mic, or Maestro switches Mondrian into TX (status shows [TX - EXT]).");
+            bullet_wrapped("Adjust TX Drive (dB) so the Flex ALC meter stays at 0 dB. Start at low RF power into a dummy load.");
+        } else if (setup_guide_radio_idx_ == 1) {
+            ImGui::TextColored(heading_col, "Icom IC-7300 & IC-7300MK2");
+            ImGui::Spacing();
+            bullet_wrapped("Mode & Filter: USB-D, FIL1 = 3.0 kHz (>= 2.4 kHz), PROC / NB / NR / NOTCH OFF.");
+            bullet_wrapped("Menu (SET -> Connectors): MOD Input -> DATA MOD = USB (or LAN on IC-7300MK2 over Icom Network); MOD Input -> USB MOD Level = 50% (starting point); USB AF/IF Output -> Output Select = AF, AF Output Level = 25-50% (target -20 to -15 dBFS on Radio RX); USB Serial Function / USB (B) Function (MK2) = CI-V; CI-V -> CI-V Baud Rate = 19200 or 115200 (avoid Auto), CI-V USB Echo Back = ON.");
+            bullet_wrapped("CI-V Address note: Original IC-7300 defaults to 94h; IC-7300MK2 defaults to B6h.");
+            bullet_wrapped("Audio: Radio RX/TX = USB Audio CODEC.");
+            bullet_wrapped("PTT: Easiest no-extra-software option: set SET -> Connectors -> USB SEND = RTS (or DTR) and pick Serial COM RTS/DTR in Mondrian. Or use Hamlib rigctld TCP (supports Follow Radio PTT). Trim TX Drive + USB MOD Level for 0 dB ALC.");
+        } else if (setup_guide_radio_idx_ == 2) {
+            ImGui::TextColored(heading_col, "Icom IC-705 & IC-7610");
+            ImGui::Spacing();
+            bullet_wrapped("Mode & Filter: USB-D, FIL1 = 3.0 kHz (>= 2.4 kHz), PROC / NB / NR / NOTCH OFF.");
+            bullet_wrapped("Menu (SET -> Connectors): MOD Input -> DATA MOD = USB; MOD Input -> USB MOD Level = 50% (starting point); USB AF/IF Output -> Output Select = AF, AF Output Level = 25-50% (target -20 to -15 dBFS on Radio RX); CI-V Baud Rate = 19200 or 115200 (avoid Auto), CI-V USB Echo Back = ON.");
+            bullet_wrapped("CI-V Address note: Default CI-V addresses are A4h (IC-705) and 98h (IC-7610).");
+            bullet_wrapped("Audio: Radio RX/TX = USB Audio CODEC.");
+            bullet_wrapped("PTT: Set SET -> Connectors -> USB SEND = RTS (or DTR) and pick Serial COM RTS/DTR in Mondrian, or use Hamlib rigctld TCP (supports Follow Radio PTT). Trim TX Drive + USB MOD Level for 0 dB ALC.");
+        } else if (setup_guide_radio_idx_ == 3) {
+            ImGui::TextColored(heading_col, "Yaesu FT-710 / FT-DX10 / FT-DX101");
+            ImGui::Spacing();
+            bullet_wrapped("Driver & Ports: Install Yaesu Silicon Labs CP210x driver -> creates Enhanced COM (CAT), Standard COM (PTT), and USB Audio Device.");
+            bullet_wrapped("Mode: DATA-U (or front-panel PRESET).");
+            bullet_wrapped("Menu (FUNC -> RADIO SETTING -> MODE PSK/DATA): TX BPF SEL = 50-3050 Hz (or 100-2900 Hz); MOD SOURCE = USB (or AUTO); USB MOD GAIN = 50 (starting point); RPTT SELECT = RTS. (FUNC -> OPERATION SETTING -> GENERAL -> CAT-1 RATE = 38400 bps default.)");
+            bullet_wrapped("Audio: Radio RX/TX = USB Audio Device.");
+            bullet_wrapped("PTT: Serial COM RTS on the Standard COM port (zero extra software), or Hamlib rigctld TCP on Enhanced COM (38400 bps). Trim TX Drive + USB MOD GAIN for 0 dB ALC.");
+        } else if (setup_guide_radio_idx_ == 4) {
+            ImGui::TextColored(heading_col, "Yaesu FT-DX3000");
+            ImGui::Spacing();
+            bullet_wrapped("Driver & Ports: Install Yaesu's Silicon Labs CP210x USB driver first. Connecting USB creates two virtual COM ports (Enhanced COM for CAT, Standard COM for PTT) plus USB Audio CODEC in Windows.");
+            bullet_wrapped("Radio Mode: Set the FT-DX3000 to DATA-USB (keeps normal SSB voice settings untouched). Set front-panel WIDTH >= 2.4 kHz (3.0 kHz recommended).");
+            bullet_wrapped("FT-DX3000 Menu Settings:");
+            ImGui::Indent(16.0f);
+            bullet_wrapped("037 CAT SELECT = USB");
+            bullet_wrapped("038 CAT RATE = 38400 bps");
+            bullet_wrapped("040 CAT RTS = DISABLE (when using CAT/rigctld)");
+            bullet_wrapped("067 DATA MODE = OTHERS");
+            bullet_wrapped("069 OTHER DISP (SSB) = 1500 Hz and 070 OTHER SHIFT (SSB) = 1500 Hz (keep 069 and 070 matched so TX and RX stay on the same frequency)");
+            bullet_wrapped("071 DATA LCUT FREQ = OFF (or 100 Hz) and 073 DATA HCUT FREQ = OFF (or 3000+ Hz)");
+            bullet_wrapped("075 DATA IN SELECT = USB");
+            bullet_wrapped("076 DATA MIC GAIN = start around 30-50");
+            bullet_wrapped("077 DATA OUT LEVEL = adjust for roughly -20 to -15 dBFS on Mondrian's Radio RX meter");
+            ImGui::Unindent(16.0f);
+            bullet_wrapped("Mondrian Audio: Operator Mic / Speaker = PC mic & headphones; Radio RX In / Radio TX Out = USB Audio CODEC.");
+            bullet_wrapped("PTT Options:");
+            ImGui::Indent(16.0f);
+            bullet_wrapped("Hamlib rigctld TCP (recommended, supports Follow Radio PTT): run rigctld -m 1037 -r <Enhanced COM> -s 38400 and connect Mondrian to 127.0.0.1:4532.");
+            bullet_wrapped("Serial COM RTS/DTR (no extra software): select the FT-DX3000 Standard COM port with RTS.");
+            bullet_wrapped("Manual / VOX: select None / Manual if using rig DATA VOX or manual PTT.");
+            ImGui::Unindent(16.0f);
+            bullet_wrapped("TX Level / ALC: Start at low RF power into a dummy load and trim Mondrian's TX Drive (dB) and menu 076 so the FT-DX3000 ALC meter stays at 0 dB.");
+        } else if (setup_guide_radio_idx_ == 5) {
+            ImGui::TextColored(heading_col, "Yaesu FT-DX5000");
+            ImGui::Spacing();
+            bullet_wrapped("Interface: No built-in USB soundcard - connect an external USB audio/CAT interface (Yaesu SCU-17, Digirig, SignaLink, microHAM) to the rear PKT/DATA DIN jack + rear RS-232C CAT port.");
+            bullet_wrapped("Mode & Filter: USB (recommended over PKT-U to avoid PKT RX bandwidth limits; set width >= 2.4 kHz, 2.8-3.0 kHz ideal, Processor/EQ OFF). If using PKT-U, set 083 PKT LCUT = OFF, 085 PKT HCUT = OFF, and match 087 PKT DISP / 088 PKT SHIFT.");
+            bullet_wrapped("Menu Settings: 032 CAT RATE = 38400; 069 DATA IN SELECT = DATA; 070 DATA TX GAIN = start 30-50; 072 DATA OUT LEVEL = adjust for -20 to -15 dBFS in Mondrian; 103 A3J MIC SEL = DATA (when running in plain USB via rear DATA; return to FRONT for voice mic).");
+            bullet_wrapped("PTT: Interface Standard COM RTS (separate from CAT COM), or Hamlib rigctld TCP on the CAT COM port, or None / Manual with DATA VOX (073/074). Trim TX Drive for 0 dB ALC.");
+        } else if (setup_guide_radio_idx_ == 6) {
+            ImGui::TextColored(heading_col, "Yaesu FT-991A");
+            ImGui::Spacing();
+            bullet_wrapped("Driver & Ports: Single USB cable (CP210x driver -> Enhanced COM + Standard COM + USB Audio CODEC).");
+            bullet_wrapped("Mode & Filter: DATA-USB, width >= 2.4 kHz.");
+            bullet_wrapped("Menus: 031 CAT RATE = 38400; 033 CAT RTS = DISABLE; 062 DATA MODE = OTHERS; 064/065 OTHER DISP/SHIFT = 1500 Hz; 066/068 DATA LCUT/HCUT = OFF; 070 DATA IN SELECT = REAR; 071 DATA PTT SELECT = RTS; 072 DATA PORT SELECT = USB; 073 DATA OUT LEVEL = 20-50.");
+            bullet_wrapped("PTT: Standard COM RTS or Hamlib rigctld TCP on Enhanced COM. Trim TX Drive for 0 dB ALC.");
+        } else if (setup_guide_radio_idx_ == 7) {
+            ImGui::TextColored(heading_col, "Yaesu FT-891");
+            ImGui::Spacing();
+            bullet_wrapped("Interface: External audio/PTT interface (Digirig, SignaLink, SCU-17) on rear DATA jack + USB CAT.");
+            bullet_wrapped("Mode & Filter: DATA, width >= 2.4 kHz.");
+            bullet_wrapped("Menus: 05-06 CAT RATE = 38400; 08-01 DATA MODE = OTHERS; 08-03/08-04 OTHERS DISP/SHIFT = 1500 Hz; 08-11 DATA OUT LEVEL = 50; 08-12 DAT BFO = USB.");
+            bullet_wrapped("PTT: Interface COM RTS/DTR, Hamlib rigctld TCP, or VOX. Trim TX Drive for 0 dB ALC.");
+        } else if (setup_guide_radio_idx_ == 8) {
+            ImGui::TextColored(heading_col, "Kenwood TS-590S / TS-590SG & TS-890S");
+            ImGui::Spacing();
+            bullet_wrapped("Driver: Install Silicon Labs CP210x driver BEFORE plugging in USB.");
+            bullet_wrapped("Mode & Filter: USB (3.4 kHz max) or USB-DATA (2.5 kHz max), PROC / EQ OFF.");
+            bullet_wrapped("Menus (TS-590SG): 68 baud (115200 or 19200), 69 = USB (audio input), 70 = REAR, 71/72 USB audio levels 1-4 (on TS-590S: 63 = USB, 64/65 levels; on TS-890S: USB Audio input/output in Data settings).");
+            bullet_wrapped("PTT: Hamlib rigctld CAT PTT or DATA VOX (menu 76). Trim TX Drive for minimal / 0 ALC.");
+        } else if (setup_guide_radio_idx_ == 9) {
+            ImGui::TextColored(heading_col, "Elecraft K3 / K3S & K4");
+            ImGui::Spacing();
+            bullet_wrapped("Mode & Filter: DATA, sub-mode DATA A, width >= 2.4 kHz.");
+            bullet_wrapped("K3 / K3S: MIC SEL = LINE IN, CONFIG: PTT-KEY = RTS-OFF (or DTR-OFF), LINE OUT ~010.");
+            bullet_wrapped("K4: USB-B USB AUDIO CODEC + TX -> Line IN = Sound Card, COM RTS or Hamlib rigctld TCP.");
+            bullet_wrapped("Elecraft ALC note: In DATA A, Elecraft's meter shows drive level - adjust for 4 solid bars with the 5th flickering (normal for Elecraft, not overdrive).");
+        } else if (setup_guide_radio_idx_ == 10) {
+            ImGui::TextColored(heading_col, "Xiegu G90 & X6100");
+            ImGui::Spacing();
+            bullet_wrapped("Mode & Filter: U-D (digital USB), filter >= 2.4 kHz.");
+            bullet_wrapped("Audio & CAT: X6100 uses built-in USB audio + CI-V (A4h @ 19200); G90 uses Digirig/CE-19 on rear ACC + CI-V (19200).");
+            bullet_wrapped("PTT: Hamlib rigctld TCP or Serial COM RTS/DTR. Trim TX Drive for 0 dB ALC.");
+        } else {
+            ImGui::TextColored(heading_col, "Other SSB / Soundcard (Generic)");
+            ImGui::Spacing();
+            bullet_wrapped("Radio RX In / Radio TX Out = the soundcard / interface audio device.");
+            bullet_wrapped("Mode USB / DATA-U, filter at least 2.4 kHz wide, processor and EQ off.");
+            bullet_wrapped("PTT Control: Hamlib rigctld TCP, Serial COM RTS/DTR, or None / Manual (VOX).");
+            bullet_wrapped("Adjust TX Drive (dB) for 0 dB ALC.");
+        }
+
+        ImGui::EndChild();
+
+        ImGui::Spacing();
+        if (ImGui::Button("Close", ImVec2(100, 0))) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+}
+
 void MondrianUI::render() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->WorkPos);
@@ -361,6 +613,9 @@ void MondrianUI::render() {
 
     if (ImGui::BeginMenuBar()) {
         if (ImGui::BeginMenu("Help")) {
+            if (ImGui::MenuItem("Setup Guide")) {
+                show_setup_guide_ = true;
+            }
             if (ImGui::MenuItem("About / Licenses")) {
                 show_about_ = true;
             }
@@ -369,6 +624,7 @@ void MondrianUI::render() {
         ImGui::EndMenuBar();
     }
     draw_about_modal();
+    draw_setup_guide_modal();
 
     // ---- Top Control Bar ----
     ImGui::PushItemWidth(110.0f);
@@ -441,7 +697,8 @@ void MondrianUI::render() {
 
     ImGui::SameLine();
     // Big PTT Button (hold with mouse or Spacebar)
-    bool space_ptt = (!ImGui::GetIO().WantTextInput) && ImGui::IsKeyDown(ImGuiKey_Space);
+    bool modal_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    bool space_ptt = (!ImGui::GetIO().WantTextInput) && !modal_open && ImGui::IsKeyDown(ImGuiKey_Space);
     ImVec4 ptt_col = snap.tx_active ? ImVec4(0.88f, 0.14f, 0.14f, 1.0f) : ImVec4(0.24f, 0.36f, 0.55f, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_Button, ptt_col);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(ptt_col.x + 0.08f, ptt_col.y + 0.08f, ptt_col.z + 0.08f, 1.0f));
@@ -464,7 +721,9 @@ void MondrianUI::render() {
     // ---- RX / TX Status Bar ----
     {
         if (snap.tx_active) {
-            ImGui::TextColored(ImVec4(1.0f, 0.22f, 0.22f, 1.0f), snap.tx_draining ? "[TX DRAINING]" : "[TX]");
+            const char* tx_label = snap.tx_draining ? "[TX DRAINING]"
+                                 : (snap.tx_external ? "[TX - EXT]" : "[TX]");
+            ImGui::TextColored(ImVec4(1.0f, 0.22f, 0.22f, 1.0f), "%s", tx_label);
         } else {
             ImGui::TextColored(ImVec4(0.35f, 0.85f, 0.45f, 1.0f), "[RX]");
         }
@@ -619,6 +878,15 @@ void MondrianUI::render() {
         dsp_.set_tx_timeout_sec(settings_.tx_timeout_sec);
         settings_dirty = true;
     }
+
+    bool follow_supported = (settings_.ptt_backend == PttBackendType::Rigctld ||
+                             settings_.ptt_backend == PttBackendType::SmartSDR);
+    ImGui::BeginDisabled(!follow_supported);
+    if (ImGui::Checkbox("Follow Radio PTT (Footswitch)", &settings_.follow_radio_ptt)) {
+        apply_ptt_config();
+        settings_dirty = true;
+    }
+    ImGui::EndDisabled();
 
     ImGui::Text("PTT Status:");
     ImGui::SameLine();

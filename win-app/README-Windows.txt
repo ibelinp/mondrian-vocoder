@@ -28,21 +28,167 @@ Mondrian uses four independent WASAPI audio streams:
   - Radio TX Out (8 kHz)          : Modem audio going TO your transceiver
 
 Select your devices in the left panel and click "Start Audio".
+On first launch (when a device slot is not yet saved in settings.json),
+Mondrian automatically picks smart defaults for FlexRadio DAX systems:
+  - Radio RX In prefers a "DAX ... RX 1" capture device.
+  - Radio TX Out prefers a "DAX ... TX" playback device.
+  - Operator Mic In / Speaker Out avoid DAX devices if the Windows default
+    device is a DAX device, choosing the first non-DAX device instead.
 
 
-3. FlexRadio Setup (SmartSDR DAX + CAT)
----------------------------------------
-  - Operator Mic In      : Your PC microphone / headset
-  - Operator Speaker Out : Your PC speakers / headphones
-  - Radio RX In          : DAX Audio RX 1
-  - Radio TX Out         : DAX Audio TX
-  - PTT Control          : SmartSDR CAT TCP, Host 127.0.0.1, Port 5002
-  - Radio Mode           : USB or DIGU (filter at least 2.4 kHz wide,
-                           e.g. 300-2700 Hz)
-  - Important            : Turn OFF speech processor, TX/RX EQ, noise
-                           reduction (NR), noise blanker (NB), and notch.
-  - TX Drive             : Adjust the TX Drive slider (dB) while transmitting
-                           so that FlexRadio ALC stays at 0 dB.
+3. Setup Guide
+--------------
+Local Loopback check (test without a radio):
+  Pick Operator Mic In and Operator Speaker Out (headphones), enter Callsign
+  + 4-character Grid, enable Local Loopback, click Start Audio, hold Spacebar
+  and speak to verify mic level, decode and voice playback.
+
+1. FlexRadio (SmartSDR / AetherSDR):
+  - Turn Local Loopback off. Radio RX In = DAX RX 1, Radio TX Out = DAX TX.
+    Keep DAX.exe running.
+  - Mode DIGU (or USB), filter at least 2.4 kHz wide (recommended
+    100-2800 Hz or 100-3100 Hz).
+  - Speech Processor / Compander / TX EQ: OFF.
+  - Turn DAX ON in the TX profile; save as a dedicated "Mondrian" TX profile.
+  - PTT, Spacebar / UI PTT: SmartSDR users select SmartSDR CAT TCP
+    (127.0.0.1:5002, matching Slice A's CAT TCP port) or a SmartSDR CAT
+    virtual COM RTS/DTR port. AetherSDR users select Hamlib rigctld TCP
+    (127.0.0.1:4532).
+  - Optional hardware footswitch / external PTT: enable Follow Radio PTT
+    (Footswitch) so keying via the radio's RCA PTT jack, hand mic, or Maestro
+    switches Mondrian into TX (status shows [TX - EXT]).
+  - Adjust TX Drive (dB) so the Flex ALC meter stays at 0 dB. Start at low RF
+    power into a dummy load.
+
+2. Icom IC-7300 & IC-7300MK2:
+  - Mode & Filter: USB-D, FIL1 = 3.0 kHz (>= 2.4 kHz), PROC / NB / NR / NOTCH
+    OFF.
+  - Menu (SET -> Connectors): MOD Input -> DATA MOD = USB (or LAN on
+    IC-7300MK2 over Icom Network); MOD Input -> USB MOD Level = 50% (starting
+    point); USB AF/IF Output -> Output Select = AF, AF Output Level = 25-50%
+    (target -20 to -15 dBFS on Radio RX); USB Serial Function / USB (B)
+    Function (MK2) = CI-V; CI-V -> CI-V Baud Rate = 19200 or 115200 (avoid
+    Auto), CI-V USB Echo Back = ON.
+  - CI-V Address note: Original IC-7300 defaults to 94h; IC-7300MK2 defaults
+    to B6h.
+  - Audio: Radio RX/TX = USB Audio CODEC.
+  - PTT: Easiest no-extra-software option: set SET -> Connectors -> USB SEND =
+    RTS (or DTR) and pick Serial COM RTS/DTR in Mondrian. Or use Hamlib
+    rigctld TCP (supports Follow Radio PTT). Trim TX Drive + USB MOD Level for
+    0 dB ALC.
+
+3. Icom IC-705 & IC-7610:
+  - Same USB-D, FIL1 = 3.0 kHz, SET -> Connectors -> MOD Input -> DATA MOD =
+    USB, USB MOD Level = 50%, USB AF/IF Output = AF, USB SEND = RTS/DTR (or
+    rigctld) flow as the IC-7300.
+  - Default CI-V addresses are A4h (IC-705) and 98h (IC-7610).
+
+4. Yaesu FT-710 / FT-DX10 / FT-DX101:
+  - Driver & Ports: Install Yaesu Silicon Labs CP210x driver -> creates
+    Enhanced COM (CAT), Standard COM (PTT), and USB Audio Device.
+  - Mode: DATA-U (or front-panel PRESET).
+  - Menu (FUNC -> RADIO SETTING -> MODE PSK/DATA): TX BPF SEL = 50-3050 Hz
+    (or 100-2900 Hz); MOD SOURCE = USB (or AUTO); USB MOD GAIN = 50 (starting
+    point); RPTT SELECT = RTS. (FUNC -> OPERATION SETTING -> GENERAL ->
+    CAT-1 RATE = 38400 bps default.)
+  - Audio: Radio RX/TX = USB Audio Device.
+  - PTT: Serial COM RTS on the Standard COM port (zero extra software), or
+    Hamlib rigctld TCP on Enhanced COM (38400 bps). Trim TX Drive + USB MOD
+    GAIN for 0 dB ALC.
+
+5. Yaesu FT-DX3000:
+  - Driver & Ports: Install Yaesu's Silicon Labs CP210x USB driver first.
+    Connecting USB creates two virtual COM ports (Enhanced COM for CAT,
+    Standard COM for PTT) plus USB Audio CODEC in Windows.
+  - Radio Mode: Set the FT-DX3000 to DATA-USB (keeps normal SSB voice settings
+    untouched). Set front-panel WIDTH >= 2.4 kHz (3.0 kHz recommended).
+  - FT-DX3000 Menu Settings:
+      * 037 CAT SELECT = USB
+      * 038 CAT RATE = 38400 bps
+      * 040 CAT RTS = DISABLE (when using CAT/rigctld)
+      * 067 DATA MODE = OTHERS
+      * 069 OTHER DISP (SSB) = 1500 Hz and 070 OTHER SHIFT (SSB) = 1500 Hz
+        (keep 069 and 070 matched so TX and RX stay on the same frequency)
+      * 071 DATA LCUT FREQ = OFF (or 100 Hz) and 073 DATA HCUT FREQ = OFF
+        (or 3000+ Hz)
+      * 075 DATA IN SELECT = USB
+      * 076 DATA MIC GAIN = start around 30-50
+      * 077 DATA OUT LEVEL = adjust for roughly -20 to -15 dBFS on Mondrian's
+        Radio RX meter
+  - Mondrian Audio: Operator Mic / Speaker = PC mic & headphones; Radio RX In /
+    Radio TX Out = USB Audio CODEC.
+  - PTT Options:
+      * Hamlib rigctld TCP (recommended, supports Follow Radio PTT): run
+        rigctld -m 1037 -r <Enhanced COM> -s 38400 and connect Mondrian to
+        127.0.0.1:4532.
+      * Serial COM RTS/DTR (no extra software): select the FT-DX3000 Standard
+        COM port with RTS.
+      * Manual / VOX: select None / Manual if using rig DATA VOX or manual PTT.
+  - TX Level / ALC: Start at low RF power into a dummy load and trim Mondrian's
+    TX Drive (dB) and menu 076 so the FT-DX3000 ALC meter stays at 0 dB.
+
+6. Yaesu FT-DX5000:
+  - Interface: No built-in USB soundcard - connect an external USB audio/CAT
+    interface (Yaesu SCU-17, Digirig, SignaLink, microHAM) to the rear
+    PKT/DATA DIN jack + rear RS-232C CAT port.
+  - Mode & Filter: USB (recommended over PKT-U to avoid PKT RX bandwidth
+    limits; set width >= 2.4 kHz, 2.8-3.0 kHz ideal, Processor/EQ OFF). If
+    using PKT-U, set 083 PKT LCUT = OFF, 085 PKT HCUT = OFF, and match
+    087 PKT DISP / 088 PKT SHIFT.
+  - Menu Settings: 032 CAT RATE = 38400; 069 DATA IN SELECT = DATA;
+    070 DATA TX GAIN = start 30-50; 072 DATA OUT LEVEL = adjust for -20 to
+    -15 dBFS in Mondrian; 103 A3J MIC SEL = DATA (when running in plain USB
+    via rear DATA; return to FRONT for voice mic).
+  - PTT: Interface Standard COM RTS (separate from CAT COM), or Hamlib
+    rigctld TCP on the CAT COM port, or None / Manual with DATA VOX (073/074).
+    Trim TX Drive for 0 dB ALC.
+
+7. Yaesu FT-991A:
+  - Single USB cable (CP210x driver -> Enhanced COM + Standard COM + USB Audio
+    CODEC). Mode DATA-USB, width >= 2.4 kHz.
+  - Menus: 031 CAT RATE = 38400, 033 CAT RTS = DISABLE, 062 DATA MODE = OTHERS,
+    064/065 OTHER DISP/SHIFT = 1500 Hz, 066/068 DATA LCUT/HCUT = OFF,
+    070 DATA IN SELECT = REAR, 071 DATA PTT SELECT = RTS,
+    072 DATA PORT SELECT = USB, 073 DATA OUT LEVEL = 20-50.
+  - PTT: Standard COM RTS or rigctld on Enhanced COM. Trim for 0 dB ALC.
+
+8. Yaesu FT-891:
+  - External audio/PTT interface (Digirig, SignaLink, SCU-17) on rear DATA
+    jack + USB CAT. Mode DATA, width >= 2.4 kHz.
+  - Menus: 05-06 CAT RATE = 38400, 08-01 DATA MODE = OTHERS,
+    08-03/08-04 OTHERS DISP/SHIFT = 1500 Hz, 08-11 DATA OUT LEVEL = 50,
+    08-12 DAT BFO = USB.
+  - PTT: Interface COM RTS/DTR, rigctld, or VOX. Trim for 0 dB ALC.
+
+9. Kenwood TS-590S / TS-590SG & TS-890S:
+  - Install CP210x driver BEFORE plugging USB. Mode USB (3.4 kHz max) or
+    USB-DATA (2.5 kHz max), PROC/EQ OFF.
+  - TS-590SG menus: 68 baud (115200 or 19200), 69 = USB (audio input),
+    70 = REAR, 71/72 USB audio levels 1-4 (on TS-590S: 63 = USB, 64/65 levels;
+    on TS-890S: USB Audio input/output in Data settings).
+  - PTT: rigctld CAT PTT or DATA VOX (76). Trim for minimal/0 ALC.
+
+10. Elecraft K3 / K3S & K4:
+  - Mode DATA, sub-mode DATA A, width >= 2.4 kHz.
+  - K3/K3S: MIC SEL = LINE IN, CONFIG: PTT-KEY = RTS-OFF (or DTR-OFF),
+    LINE OUT ~010.
+  - K4: USB-B USB AUDIO CODEC + TX -> Line IN = Sound Card, COM RTS or rigctld.
+  - Elecraft ALC note: In DATA A, Elecraft's meter shows drive level - adjust
+    for 4 solid bars with the 5th flickering (normal for Elecraft, not
+    overdrive).
+
+11. Xiegu G90 & X6100:
+  - Mode U-D (digital USB), filter >= 2.4 kHz.
+  - X6100 uses built-in USB audio + CI-V (A4h @ 19200); G90 uses Digirig/CE-19
+    on rear ACC + CI-V (19200).
+  - PTT: rigctld or COM RTS/DTR. Trim TX Drive for 0 dB ALC.
+
+12. Other SSB / Soundcard (Generic):
+  - Radio RX In / Radio TX Out = the soundcard / interface audio device.
+  - Mode USB / DATA-U, filter at least 2.4 kHz wide, processor and EQ off.
+  - PTT Control: Hamlib rigctld TCP, Serial COM RTS/DTR, or None / Manual
+    (VOX).
+  - Adjust TX Drive (dB) for 0 dB ALC.
 
 
 4. Generic HF Radio Setup (USB Audio Codec)
@@ -78,6 +224,15 @@ You can test Mondrian end-to-end using only your PC mic and headphones:
 -----------------
   - Spacebar PTT : Hold Spacebar to transmit (automatically disabled while
     typing in Callsign, Grid, or other text boxes).
+  - Follow Radio PTT (Footswitch) : Available for Hamlib rigctld and SmartSDR
+    CAT TCP backends. When enabled (with audio running and Local Loopback off),
+    Mondrian polls the radio's live PTT state on a separate TCP connection and
+    automatically encodes/transmits when you key the radio via footswitch or
+    front-panel PTT (showing "[TX - EXT]" in the status bar), without sending
+    key/unkey commands back to the radio.
+  - Grid Square  : 6-character Maidenhead grids (e.g. EM26VL) are accepted and
+    automatically shortened to 4 characters (EM26) for the on-air station ID
+    while preserving your full text in settings.json.
   - TX Timeout   : Hard safety watchdog (default 180 seconds, configurable)
     that forces end-of-transmission and unkeys PTT.
   - RX Recording : Check "Record RX Speech" to save decoded 16 kHz mono

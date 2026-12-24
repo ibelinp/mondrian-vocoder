@@ -8,6 +8,8 @@
 struct AudioDeviceLists {
     std::vector<std::string> capture_names;
     std::vector<std::string> playback_names;
+    std::string default_capture_name;
+    std::string default_playback_name;
 };
 
 struct AudioLevels {

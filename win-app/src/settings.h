@@ -23,6 +23,7 @@ struct AppSettings {
     float rx_volume = 100.0f;    // 0 .. 150 %
 
     PttBackendType ptt_backend = PttBackendType::None;
+    bool follow_radio_ptt = false;
     std::string smartsdr_host = "127.0.0.1";
     int smartsdr_port = 5002;
     std::string rigctld_host = "127.0.0.1";

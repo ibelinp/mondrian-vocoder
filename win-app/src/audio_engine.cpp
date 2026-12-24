@@ -228,9 +228,15 @@ AudioDeviceLists AudioEngine::enumerate_devices() {
     if (ma_context_get_devices(&impl_->ctx, &playback_infos, &playback_count, &capture_infos, &capture_count) == MA_SUCCESS) {
         for (ma_uint32 i = 0; i < capture_count; ++i) {
             lists.capture_names.emplace_back(capture_infos[i].name);
+            if (capture_infos[i].isDefault) {
+                lists.default_capture_name = capture_infos[i].name;
+            }
         }
         for (ma_uint32 i = 0; i < playback_count; ++i) {
             lists.playback_names.emplace_back(playback_infos[i].name);
+            if (playback_infos[i].isDefault) {
+                lists.default_playback_name = playback_infos[i].name;
+            }
         }
     }
     return lists;

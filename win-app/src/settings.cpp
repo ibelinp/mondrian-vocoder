@@ -282,6 +282,13 @@ void load_settings(AppSettings& s) {
     get_str("ptt_backend", ptt_str);
     if (!ptt_str.empty()) s.ptt_backend = string_to_ptt(ptt_str);
 
+    if (kv.find("follow_radio_ptt") != kv.end()) {
+        get_bool("follow_radio_ptt", s.follow_radio_ptt);
+    } else {
+        s.follow_radio_ptt = (s.ptt_backend == PttBackendType::Rigctld ||
+                              s.ptt_backend == PttBackendType::SmartSDR);
+    }
+
     get_str("smartsdr_host", s.smartsdr_host);
     get_int("smartsdr_port", s.smartsdr_port, 1, 65535);
     get_str("rigctld_host", s.rigctld_host);
@@ -314,6 +321,7 @@ bool save_settings(const AppSettings& s) {
     f << "  \"tx_drive_db\": " << s.tx_drive_db << ",\n";
     f << "  \"rx_volume\": " << s.rx_volume << ",\n";
     f << "  \"ptt_backend\": \"" << ptt_to_string(s.ptt_backend) << "\",\n";
+    f << "  \"follow_radio_ptt\": " << (s.follow_radio_ptt ? "true" : "false") << ",\n";
     f << "  \"smartsdr_host\": \"" << json_escape(s.smartsdr_host) << "\",\n";
     f << "  \"smartsdr_port\": " << s.smartsdr_port << ",\n";
     f << "  \"rigctld_host\": \"" << json_escape(s.rigctld_host) << "\",\n";

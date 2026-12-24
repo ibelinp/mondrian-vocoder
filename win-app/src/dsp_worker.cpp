@@ -49,6 +49,15 @@ static void fft_radix2(float* re, float* im, int n) {
     }
 }
 
+static int set_tx_station_id_with_fallback(mondrian_t* tx_m, const std::string& callsign, const std::string& grid) {
+    int rc = mondrian_tx_set_id(tx_m, callsign.c_str(), grid.c_str());
+    if (rc == -1 && grid.size() > 4) {
+        std::string grid4 = grid.substr(0, 4);
+        rc = mondrian_tx_set_id(tx_m, callsign.c_str(), grid4.c_str());
+    }
+    return rc;
+}
+
 static std::string local_time_hms() {
     std::time_t t = std::time(nullptr);
     std::tm tm_val{};
@@ -369,6 +378,7 @@ void DspWorker::process_commands() {
     }
 
     if (do_ptt) {
+        current_ptt_cfg_ = ptt_cfg;
         ptt_.configure(ptt_cfg);
     }
 
@@ -384,7 +394,7 @@ void DspWorker::process_commands() {
             if (tx_m_) { mondrian_close(tx_m_); tx_m_ = nullptr; }
             if (rx_m_) { mondrian_close(rx_m_); rx_m_ = nullptr; }
         } else {
-            int id_rc = mondrian_tx_set_id(tx_m_, current_callsign_.c_str(), current_grid_.c_str());
+            int id_rc = set_tx_station_id_with_fallback(tx_m_, current_callsign_, current_grid_);
             mondrian_tx_reset(tx_m_);
             mondrian_rx_reset(rx_m_);
             std::lock_guard<std::mutex> lk(snap_mtx_);
@@ -401,7 +411,7 @@ void DspWorker::process_commands() {
         current_grid_ = grid;
         bool invalid = false;
         if (tx_m_) {
-            int rc = mondrian_tx_set_id(tx_m_, current_callsign_.c_str(), current_grid_.c_str());
+            int rc = set_tx_station_id_with_fallback(tx_m_, current_callsign_, current_grid_);
             invalid = (rc != 0);
         }
         std::lock_guard<std::mutex> lk(snap_mtx_);
@@ -419,13 +429,21 @@ void DspWorker::process_commands() {
 
 void DspWorker::worker_loop() {
     enum class State { Idle, Transmitting, TxDraining };
+    enum class TxSource { None, Ui, External };
     State state = State::Idle;
+    TxSource tx_source = TxSource::None;
 
     auto state_start = steady_clock_t::now();
     auto drain_start = steady_clock_t::now();
     auto drain_zero_time = steady_clock_t::now();
     bool drain_zero_seen = false;
     bool tx_was_loopback = false;
+    bool ext_timeout_latched = false;
+
+    bool poller_active = false;
+    PttBackendType poller_backend = PttBackendType::None;
+    std::string poller_host;
+    int poller_port = 0;
 
     std::vector<float> mic_buf(2048);
     std::vector<float> rx_buf(1024);
@@ -439,10 +457,43 @@ void DspWorker::worker_loop() {
         const bool ptt_req = ptt_requested_.load();
         const bool lb = loopback_.load();
 
+        const bool backend_supports_follow =
+            (current_ptt_cfg_.backend == PttBackendType::Rigctld ||
+             current_ptt_cfg_.backend == PttBackendType::SmartSDR);
+        const bool follow_enabled = current_ptt_cfg_.follow_radio_ptt && backend_supports_follow;
+        const bool want_poll = follow_enabled && audio_on && !lb;
+
+        if (want_poll) {
+            const std::string& host = (current_ptt_cfg_.backend == PttBackendType::Rigctld)
+                ? current_ptt_cfg_.rigctld_host : current_ptt_cfg_.smartsdr_host;
+            const int port = (current_ptt_cfg_.backend == PttBackendType::Rigctld)
+                ? current_ptt_cfg_.rigctld_port : current_ptt_cfg_.smartsdr_port;
+            if (!poller_active || poller_backend != current_ptt_cfg_.backend ||
+                poller_host != host || poller_port != port) {
+                poller_.start(current_ptt_cfg_.backend, host, port);
+                poller_active = true;
+                poller_backend = current_ptt_cfg_.backend;
+                poller_host = host;
+                poller_port = port;
+            }
+        } else if (poller_active) {
+            poller_.stop();
+            poller_active = false;
+        }
+
+        const int ext_ptt = want_poll ? poller_.ext_ptt_state() : -1;
+        if (ext_ptt != 1) {
+            ext_timeout_latched = false;
+        }
+
         if (!audio_on && state != State::Idle) {
-            ptt_.force_unkey_and_close();
+            // Only unkey rig if TX was initiated by UI/Spacebar (never for external/footswitch TX)
+            if (tx_source == TxSource::Ui) {
+                ptt_.force_unkey_and_close();
+            }
             if (rx_m_) mondrian_rx_reset(rx_m_);
             state = State::Idle;
+            tx_source = TxSource::None;
             state_start = steady_clock_t::now();
         }
 
@@ -454,12 +505,22 @@ void DspWorker::worker_loop() {
                     feed_rx_modem(rx_buf.data(), (int)n_rx);
                 }
 
-                // Check for PTT press
+                // Check for UI/Spacebar PTT press first, then external/footswitch PTT
                 if (ptt_req) {
                     tx_was_loopback = lb;
+                    tx_source = TxSource::Ui;
                     if (!tx_was_loopback) {
                         ptt_.set_ptt(true);
                     }
+                    mondrian_tx_reset(tx_m_);
+                    audio_.clear_mic();
+                    audio_.clear_radio_tx();
+                    state = State::Transmitting;
+                    state_start = steady_clock_t::now();
+                } else if (want_poll && ext_ptt == 1 && !ext_timeout_latched) {
+                    // External/footswitch PTT 0 -> 1: start TX in DSP without sending any rig key command
+                    tx_was_loopback = false;
+                    tx_source = TxSource::External;
                     mondrian_tx_reset(tx_m_);
                     audio_.clear_mic();
                     audio_.clear_radio_tx();
@@ -482,13 +543,31 @@ void DspWorker::worker_loop() {
                     }
                 }
 
-                if (!ptt_req || timeout_hit) {
+                bool should_end = false;
+                if (tx_source == TxSource::Ui) {
+                    // UI-initiated TX ignores external PTT changes so the poll thread never fights UI TX.
+                    // When UI releases (or times out), end TX and unkey as before.
+                    should_end = (!ptt_req || timeout_hit);
+                } else if (tx_source == TxSource::External) {
+                    // If UI/Spacebar is also pressed during external TX, keep transmitting until both release.
+                    // If external PTT drops (1 -> 0) or poll connection drops (-1) or follow turns off, end TX
+                    // cleanly without sending any unkey command.
+                    if (timeout_hit) {
+                        ext_timeout_latched = true;
+                        should_end = true;
+                    } else if (!ptt_req && (!want_poll || ext_ptt != 1)) {
+                        should_end = true;
+                    }
+                }
+
+                if (should_end) {
                     int n_end = mondrian_tx_end(tx_m_, tx_out.data());
                     if (tx_was_loopback) {
                         if (n_end > 0) feed_rx_modem(tx_out.data(), n_end);
                         feed_rx_modem(tail_silence.data(), (int)tail_silence.size());
                         mondrian_rx_reset(rx_m_);
                         state = State::Idle;
+                        tx_source = TxSource::None;
                         state_start = steady_clock_t::now();
                     } else {
                         if (n_end > 0) audio_.write_radio_tx(tx_out.data(), (uint32_t)n_end);
@@ -514,10 +593,14 @@ void DspWorker::worker_loop() {
                     (std::chrono::duration<double>(now - drain_zero_time).count() >= 0.06);
 
                 if (hw_margin_done || drain_elapsed >= 1.5) {
-                    ptt_.set_ptt(false);
+                    // Only send rig unkey command for UI-initiated TX; never for external/footswitch TX
+                    if (tx_source == TxSource::Ui) {
+                        ptt_.set_ptt(false);
+                    }
                     mondrian_rx_reset(rx_m_);
                     audio_.clear_radio_rx();
                     state = State::Idle;
+                    tx_source = TxSource::None;
                     state_start = steady_clock_t::now();
                 }
             }
@@ -526,18 +609,50 @@ void DspWorker::worker_loop() {
         // Update snapshot
         {
             double elapsed = std::chrono::duration<double>(steady_clock_t::now() - state_start).count();
+            std::string ptt_st;
+            bool ptt_err = false;
+            if (follow_enabled) {
+                if (!want_poll) {
+                    ptt_st = "Disconnected";
+                    ptt_err = false;
+                } else {
+                    PollConnState cs = poller_.conn_state();
+                    if (cs == PollConnState::Connected) {
+                        if (tx_source == TxSource::Ui) {
+                            ptt_st = "Connected (UI TX)";
+                        } else if (tx_source == TxSource::External || ext_ptt == 1) {
+                            ptt_st = "Connected (EXT TX)";
+                        } else {
+                            ptt_st = "Connected (RX)";
+                        }
+                        ptt_err = false;
+                    } else if (cs == PollConnState::Reconnecting) {
+                        ptt_st = "Reconnecting...";
+                        ptt_err = true;
+                    } else {
+                        ptt_st = "Disconnected";
+                        ptt_err = false;
+                    }
+                }
+            } else {
+                ptt_st = ptt_.status_text();
+                ptt_err = ptt_.is_error();
+            }
+
             std::lock_guard<std::mutex> lk(snap_mtx_);
             snap_.tx_active = (state == State::Transmitting || state == State::TxDraining);
             snap_.tx_draining = (state == State::TxDraining);
+            snap_.tx_external = (tx_source == TxSource::External);
             snap_.tx_rx_elapsed_sec = elapsed;
-            snap_.ptt_status = ptt_.status_text();
-            snap_.ptt_error = ptt_.is_error();
+            snap_.ptt_status = ptt_st;
+            snap_.ptt_error = ptt_err;
         }
 
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 
     // Guaranteed cleanup on worker exit
+    poller_.stop();
     ptt_.force_unkey_and_close();
     close_wav();
     if (tx_m_) { mondrian_close(tx_m_); tx_m_ = nullptr; }

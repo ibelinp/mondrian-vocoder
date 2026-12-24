@@ -27,6 +27,7 @@ struct DspSnapshot {
 
     bool tx_active = false;
     bool tx_draining = false;
+    bool tx_external = false;
     double tx_rx_elapsed_sec = 0.0;
 
     bool sync = false;
@@ -94,6 +95,8 @@ private:
 
     AudioEngine& audio_;
     PttController ptt_;
+    PttPoller poller_;
+    PttConfig current_ptt_cfg_;
 
     std::thread thread_;
     std::atomic<bool> stop_flag_{false};
