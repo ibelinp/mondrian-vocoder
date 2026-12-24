@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(MondrianWin VERSION 1.2.0 LANGUAGES C CXX)
+project(MondrianWin VERSION 1.2.0 LANGUAGES C CXX RC)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -98,6 +98,7 @@ add_executable(Mondrian WIN32
     src/audio_engine.cpp
     src/dsp_worker.cpp
     src/ui.cpp
+    mondrian.rc
 )
 set_target_properties(Mondrian PROPERTIES OUTPUT_NAME "Mondrian")
 target_include_directories(Mondrian PRIVATE

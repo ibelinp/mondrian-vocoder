@@ -275,3 +275,6 @@ Third-party libraries statically linked into Mondrian.exe:
   - GLFW (zlib/libpng license)
   - Dear ImGui (MIT license)
   - miniaudio (MIT-0 / Public Domain)
+
+App icon: official Mondrian icon by Pieter Ibelings (N4IP),
+https://github.com/ibelinp/mondrian-vocoder-demo (icon.png).

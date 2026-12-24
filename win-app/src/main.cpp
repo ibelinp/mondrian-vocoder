@@ -2,6 +2,9 @@
 #include <windows.h>
 
 #include <GLFW/glfw3.h>
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+#include "resource.h"
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
@@ -37,6 +40,20 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
     }
     glfwMakeContextCurrent(window);
     glfwSwapInterval(1);
+
+    // Show the embedded app icon in the title bar, taskbar, and Alt-Tab switcher.
+    {
+        HWND hwnd = glfwGetWin32Window(window);
+        HINSTANCE hinst = GetModuleHandleW(nullptr);
+        if (hwnd) {
+            HICON icon_big = (HICON)LoadImageW(hinst, MAKEINTRESOURCEW(IDI_APPICON), IMAGE_ICON,
+                                              GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+            HICON icon_small = (HICON)LoadImageW(hinst, MAKEINTRESOURCEW(IDI_APPICON), IMAGE_ICON,
+                                                GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+            if (icon_big) SendMessageW(hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon_big);
+            if (icon_small) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)icon_small);
+        }
+    }
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();

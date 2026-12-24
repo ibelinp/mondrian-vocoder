@@ -394,6 +394,7 @@ void MondrianUI::draw_about_modal() {
         ImGui::Text("Mondrian Windows app " MONDRIAN_APP_VERSION);
         ImGui::Separator();
         ImGui::TextWrapped("Neural digital voice transceiver for HF SSB radio.");
+        ImGui::TextWrapped("App icon by Pieter Ibelings (N4IP), from ibelinp/mondrian-vocoder-demo/icon.png.");
         ImGui::Spacing();
 
         ImGui::Text("Mondrian License:");
