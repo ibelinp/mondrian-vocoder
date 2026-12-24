@@ -5,6 +5,7 @@
 #include <GL/gl.h>
 
 #include "imgui.h"
+#include "version.h"
 
 #include <algorithm>
 #include <cctype>
@@ -390,7 +391,7 @@ void MondrianUI::draw_about_modal() {
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(620, 460), ImGuiCond_Appearing);
     if (ImGui::BeginPopupModal("About / Licenses", nullptr, ImGuiWindowFlags_None)) {
-        ImGui::Text("Mondrian Windows app v1.2");
+        ImGui::Text("Mondrian Windows app " MONDRIAN_APP_VERSION);
         ImGui::Separator();
         ImGui::TextWrapped("Neural digital voice transceiver for HF SSB radio.");
         ImGui::Spacing();

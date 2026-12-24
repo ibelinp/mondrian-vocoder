@@ -9,6 +9,7 @@
 #include "audio_engine.h"
 #include "dsp_worker.h"
 #include "settings.h"
+#include "version.h"
 #include "ui.h"
 
 #include <cstdio>
@@ -28,7 +29,7 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
 
-    GLFWwindow* window = glfwCreateWindow(settings.window_width, settings.window_height, "Mondrian v1.2", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(settings.window_width, settings.window_height, "Mondrian " MONDRIAN_APP_VERSION, nullptr, nullptr);
     if (!window) {
         glfwTerminate();
         WSACleanup();
