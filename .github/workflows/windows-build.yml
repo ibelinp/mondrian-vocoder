@@ -1,0 +1,120 @@
+name: windows-build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        shell: pwsh
+        run: |
+          cmake -S win-app -B win-app/build -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Release
+        shell: pwsh
+        run: |
+          cmake --build win-app/build --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify static CRT via dumpbin
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          if (-not $dumpbin -or -not (Test-Path $dumpbin)) {
+            Write-Error "Could not locate dumpbin.exe"
+            exit 1
+          }
+          Write-Host "Using dumpbin: $dumpbin"
+
+          $forbidden = @('VCRUNTIME140.dll', 'VCRUNTIME140_1.dll', 'MSVCP140.dll')
+          $exes = @(
+            'win-app\build\bin\Release\Mondrian.exe',
+            'win-app\build\bin\Release\mondrian_selftest.exe'
+          )
+
+          foreach ($exe in $exes) {
+            if (-not (Test-Path $exe)) {
+              Write-Error "Missing binary: $exe"
+              exit 1
+            }
+            Write-Host "=== dumpbin /dependents $exe ==="
+            $out = & $dumpbin /dependents $exe
+            $out | ForEach-Object { Write-Host $_ }
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            $joined = ($out -join "`n")
+            foreach ($dll in $forbidden) {
+              if ($joined -imatch [regex]::Escape($dll)) {
+                Write-Error "Forbidden dynamic CRT dependency '$dll' found in $exe"
+                exit 1
+              }
+            }
+          }
+
+      - name: Run self-test on Full and Lite weights
+        shell: pwsh
+        run: |
+          $selftest = Resolve-Path 'win-app\build\bin\Release\mondrian_selftest.exe'
+          $fullWeights = Resolve-Path 'weights\mondrian.bin'
+          $liteWeights = Resolve-Path 'weights\mondrian_lite.bin'
+
+          Write-Host "=== Self-test: Full weights ==="
+          & $selftest $fullWeights
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "Self-test failed for mondrian.bin (exit code $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
+
+          Write-Host "=== Self-test: Lite weights ==="
+          & $selftest $liteWeights
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "Self-test failed for mondrian_lite.bin (exit code $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
+
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          $pkgDir = 'dist\Mondrian-win64'
+          New-Item -ItemType Directory -Force -Path "$pkgDir\weights" | Out-Null
+          New-Item -ItemType Directory -Force -Path 'dist-selftest' | Out-Null
+
+          Copy-Item 'win-app\build\bin\Release\Mondrian.exe' "$pkgDir\Mondrian.exe"
+          Copy-Item 'weights\mondrian.bin' "$pkgDir\weights\mondrian.bin"
+          Copy-Item 'weights\mondrian_lite.bin' "$pkgDir\weights\mondrian_lite.bin"
+          Copy-Item 'LICENSE' "$pkgDir\LICENSE"
+          Copy-Item 'win-app\README-Windows.txt' "$pkgDir\README-Windows.txt"
+
+          Compress-Archive -Path "$pkgDir\*" -DestinationPath 'dist\Mondrian-win64.zip' -Force
+
+          Write-Host "=== Contents of dist\Mondrian-win64.zip ==="
+          tar -tf 'dist\Mondrian-win64.zip'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Copy-Item 'win-app\build\bin\Release\mondrian_selftest.exe' 'dist-selftest\mondrian_selftest.exe'
+
+      - name: Upload Mondrian-win64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mondrian-win64
+          path: dist/Mondrian-win64.zip
+          if-no-files-found: error
+
+      - name: Upload mondrian-selftest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mondrian-selftest
+          path: dist-selftest/mondrian_selftest.exe
+          if-no-files-found: error
