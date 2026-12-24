@@ -23,17 +23,17 @@ if(MSVC)
 endif()
 
 # ---- Mondrian core static library ----
-add_library(mondrian STATIC
+add_library(mondrian_core STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/../c/mondrian.c"
 )
-target_include_directories(mondrian PUBLIC
+target_include_directories(mondrian_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/../c"
 )
 if(MSVC)
-    target_compile_options(mondrian PRIVATE /O2 /fp:fast /W3)
-    target_compile_definitions(mondrian PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(mondrian_core PRIVATE /O2 /fp:fast /W3)
+    target_compile_definitions(mondrian_core PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()
-    target_compile_options(mondrian PRIVATE -O3 -ffast-math)
+    target_compile_options(mondrian_core PRIVATE -O3 -ffast-math)
 endif()
 
 # ---- FetchContent dependencies ----
@@ -113,7 +113,7 @@ if(MSVC)
     target_compile_options(Mondrian PRIVATE /W3)
 endif()
 target_link_libraries(Mondrian PRIVATE
-    mondrian
+    mondrian_core
     glfw
     imgui
     opengl32
@@ -137,5 +137,5 @@ if(MSVC)
     target_compile_options(mondrian_selftest PRIVATE /W3)
 endif()
 target_link_libraries(mondrian_selftest PRIVATE
-    mondrian
+    mondrian_core
 )
