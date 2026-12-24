@@ -49,6 +49,10 @@ std::string get_default_record_folder();
 // Resolves path to weights file (full or lite), checking exe_dir/weights/ then ./weights/.
 std::string find_weights_path(const std::string& model);
 
-// Load/save settings.json next to Mondrian.exe.
+// Load/save settings.json.
+// By default uses %APPDATA%\Mondrian\settings.json (importing a local settings.json
+// next to Mondrian.exe on first run) and mirrors a best-effort backup copy next to
+// Mondrian.exe. If portable.txt exists next to Mondrian.exe, strictly uses the local
+// settings.json and never touches %APPDATA%.
 void load_settings(AppSettings& s);
 bool save_settings(const AppSettings& s);

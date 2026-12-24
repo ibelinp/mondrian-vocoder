@@ -16,7 +16,17 @@ To run:
      Documents).
   2. Double-click Mondrian.exe.
   3. No installer is required and nothing is written to the Windows Registry.
-     Your settings are saved in settings.json next to Mondrian.exe.
+
+Settings Storage:
+  - By default, settings are stored in %APPDATA%\Mondrian\settings.json so they
+    persist across upgrades, with a backup mirror copy written to settings.json
+    next to Mondrian.exe whenever the app folder is writable.
+  - If an existing settings.json is present next to Mondrian.exe on first run
+    (before %APPDATA%\Mondrian\settings.json exists), it is automatically
+    imported.
+  - To run in true portable mode (never reading or writing %APPDATA%), place an
+    empty file named portable.txt next to Mondrian.exe. Settings will then stay
+    strictly in settings.json next to Mondrian.exe.
 
 
 2. Audio Device Setup (4 Independent Channels)

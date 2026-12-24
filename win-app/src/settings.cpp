@@ -217,15 +217,120 @@ static PttBackendType string_to_ptt(const std::string& s) {
     return PttBackendType::None;
 }
 
-static fs::path settings_file_path() {
+static fs::path local_settings_path() {
     return fs::path(utf8_to_wide(get_exe_dir())) / L"settings.json";
+}
+
+static bool is_portable_mode() {
+    std::error_code ec;
+    fs::path marker = fs::path(utf8_to_wide(get_exe_dir())) / L"portable.txt";
+    return fs::exists(marker, ec) && !fs::is_directory(marker, ec);
+}
+
+static fs::path get_appdata_mondrian_dir() {
+    PWSTR known = nullptr;
+    HRESULT hr = SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &known);
+    std::wstring base;
+    if (known) {
+        if (SUCCEEDED(hr) && known[0] != L'\0') {
+            base = known;
+        }
+        CoTaskMemFree(known);
+    }
+
+    if (base.empty()) {
+        DWORD needed = GetEnvironmentVariableW(L"APPDATA", nullptr, 0);
+        if (needed > 1) {
+            std::wstring buf(needed, L'\0');
+            DWORD len = GetEnvironmentVariableW(L"APPDATA", buf.data(), needed);
+            if (len > 0 && len < needed) {
+                buf.resize(len);
+                base = std::move(buf);
+            }
+        }
+    }
+
+    if (base.empty()) return {};
+    return fs::path(base) / L"Mondrian";
+}
+
+static fs::path resolve_load_settings_path() {
+    fs::path local_path = local_settings_path();
+    if (is_portable_mode()) {
+        return local_path;
+    }
+
+    fs::path appdata_dir = get_appdata_mondrian_dir();
+    if (!appdata_dir.empty()) {
+        std::error_code ec;
+        fs::path appdata_path = appdata_dir / L"settings.json";
+        if (fs::exists(appdata_path, ec) && !fs::is_directory(appdata_path, ec)) {
+            return appdata_path;
+        }
+    }
+
+    return local_path;
+}
+
+static std::string serialize_settings(const AppSettings& s) {
+    std::ostringstream f;
+    f << "{\n";
+    f << "  \"callsign\": \"" << json_escape(s.callsign) << "\",\n";
+    f << "  \"grid\": \"" << json_escape(s.grid) << "\",\n";
+    f << "  \"model\": \"" << json_escape(s.model) << "\",\n";
+    f << "  \"mic_device\": \"" << json_escape(s.mic_device) << "\",\n";
+    f << "  \"speaker_device\": \"" << json_escape(s.speaker_device) << "\",\n";
+    f << "  \"radio_rx_device\": \"" << json_escape(s.radio_rx_device) << "\",\n";
+    f << "  \"radio_tx_device\": \"" << json_escape(s.radio_tx_device) << "\",\n";
+    f << "  \"tx_drive_db\": " << s.tx_drive_db << ",\n";
+    f << "  \"rx_volume\": " << s.rx_volume << ",\n";
+    f << "  \"ptt_backend\": \"" << ptt_to_string(s.ptt_backend) << "\",\n";
+    f << "  \"follow_radio_ptt\": " << (s.follow_radio_ptt ? "true" : "false") << ",\n";
+    f << "  \"smartsdr_host\": \"" << json_escape(s.smartsdr_host) << "\",\n";
+    f << "  \"smartsdr_port\": " << s.smartsdr_port << ",\n";
+    f << "  \"rigctld_host\": \"" << json_escape(s.rigctld_host) << "\",\n";
+    f << "  \"rigctld_port\": " << s.rigctld_port << ",\n";
+    f << "  \"serial_port\": \"" << json_escape(s.serial_port) << "\",\n";
+    f << "  \"serial_line\": \"" << json_escape(s.serial_line) << "\",\n";
+    f << "  \"serial_invert\": " << (s.serial_invert ? "true" : "false") << ",\n";
+    f << "  \"tx_timeout_sec\": " << s.tx_timeout_sec << ",\n";
+    f << "  \"record_folder\": \"" << json_escape(s.record_folder) << "\",\n";
+    f << "  \"window_width\": " << s.window_width << ",\n";
+    f << "  \"window_height\": " << s.window_height << "\n";
+    f << "}\n";
+    return f.str();
+}
+
+static bool write_text_file(const fs::path& path, const std::string& content) {
+    std::ofstream f(path, std::ios::binary | std::ios::trunc);
+    if (!f) return false;
+    f.write(content.data(), (std::streamsize)content.size());
+    f.flush();
+    return f.good();
+}
+
+static bool write_text_file_atomic(const fs::path& path, const std::string& content) {
+    fs::path tmp_path = path;
+    tmp_path += L".tmp";
+    if (!write_text_file(tmp_path, content)) {
+        std::error_code ec;
+        fs::remove(tmp_path, ec);
+        return false;
+    }
+    // MoveFileEx with REPLACE_EXISTING: std::filesystem::rename fails on MSVC when the destination already exists.
+    if (!MoveFileExW(tmp_path.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        std::error_code rm_ec;
+        fs::remove(tmp_path, rm_ec);
+        return false;
+    }
+    return true;
 }
 
 void load_settings(AppSettings& s) {
     s = AppSettings{};
     s.record_folder = get_default_record_folder();
 
-    std::ifstream f(settings_file_path(), std::ios::binary);
+    std::ifstream f(resolve_load_settings_path(), std::ios::binary);
     if (!f) return;
 
     std::ostringstream ss;
@@ -307,32 +412,24 @@ void load_settings(AppSettings& s) {
 }
 
 bool save_settings(const AppSettings& s) {
-    std::ofstream f(settings_file_path(), std::ios::binary | std::ios::trunc);
-    if (!f) return false;
+    const std::string content = serialize_settings(s);
+    const fs::path local_path = local_settings_path();
 
-    f << "{\n";
-    f << "  \"callsign\": \"" << json_escape(s.callsign) << "\",\n";
-    f << "  \"grid\": \"" << json_escape(s.grid) << "\",\n";
-    f << "  \"model\": \"" << json_escape(s.model) << "\",\n";
-    f << "  \"mic_device\": \"" << json_escape(s.mic_device) << "\",\n";
-    f << "  \"speaker_device\": \"" << json_escape(s.speaker_device) << "\",\n";
-    f << "  \"radio_rx_device\": \"" << json_escape(s.radio_rx_device) << "\",\n";
-    f << "  \"radio_tx_device\": \"" << json_escape(s.radio_tx_device) << "\",\n";
-    f << "  \"tx_drive_db\": " << s.tx_drive_db << ",\n";
-    f << "  \"rx_volume\": " << s.rx_volume << ",\n";
-    f << "  \"ptt_backend\": \"" << ptt_to_string(s.ptt_backend) << "\",\n";
-    f << "  \"follow_radio_ptt\": " << (s.follow_radio_ptt ? "true" : "false") << ",\n";
-    f << "  \"smartsdr_host\": \"" << json_escape(s.smartsdr_host) << "\",\n";
-    f << "  \"smartsdr_port\": " << s.smartsdr_port << ",\n";
-    f << "  \"rigctld_host\": \"" << json_escape(s.rigctld_host) << "\",\n";
-    f << "  \"rigctld_port\": " << s.rigctld_port << ",\n";
-    f << "  \"serial_port\": \"" << json_escape(s.serial_port) << "\",\n";
-    f << "  \"serial_line\": \"" << json_escape(s.serial_line) << "\",\n";
-    f << "  \"serial_invert\": " << (s.serial_invert ? "true" : "false") << ",\n";
-    f << "  \"tx_timeout_sec\": " << s.tx_timeout_sec << ",\n";
-    f << "  \"record_folder\": \"" << json_escape(s.record_folder) << "\",\n";
-    f << "  \"window_width\": " << s.window_width << ",\n";
-    f << "  \"window_height\": " << s.window_height << "\n";
-    f << "}\n";
-    return f.good();
+    if (is_portable_mode()) {
+        return write_text_file(local_path, content);
+    }
+
+    bool appdata_ok = false;
+    fs::path appdata_dir = get_appdata_mondrian_dir();
+    if (!appdata_dir.empty()) {
+        std::error_code ec;
+        fs::create_directories(appdata_dir, ec);
+        if (!ec) {
+            appdata_ok = write_text_file_atomic(appdata_dir / L"settings.json", content);
+        }
+    }
+
+    // Best-effort backup mirror next to Mondrian.exe (silently ignored if read-only).
+    bool local_ok = write_text_file(local_path, content);
+    return appdata_ok || local_ok;
 }
