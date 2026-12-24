@@ -60,7 +60,7 @@ Local Loopback check (test without a radio):
   - Adjust TX Drive (dB) so the Flex ALC meter stays at 0 dB. Start at low RF
     power into a dummy load.
 
-2. Icom IC-7300 & IC-7300MK2:
+2. Icom USB Rigs (IC-7300 / IC-7300MK2 / IC-705 / IC-7610):
   - Mode & Filter: USB-D, FIL1 = 3.0 kHz (>= 2.4 kHz), PROC / NB / NR / NOTCH
     OFF.
   - Menu (SET -> Connectors): MOD Input -> DATA MOD = USB (or LAN on
@@ -69,21 +69,14 @@ Local Loopback check (test without a radio):
     (target -20 to -15 dBFS on Radio RX); USB Serial Function / USB (B)
     Function (MK2) = CI-V; CI-V -> CI-V Baud Rate = 19200 or 115200 (avoid
     Auto), CI-V USB Echo Back = ON.
-  - CI-V Address note: Original IC-7300 defaults to 94h; IC-7300MK2 defaults
-    to B6h.
   - Audio: Radio RX/TX = USB Audio CODEC.
-  - PTT: Easiest no-extra-software option: set SET -> Connectors -> USB SEND =
-    RTS (or DTR) and pick Serial COM RTS/DTR in Mondrian. Or use Hamlib
-    rigctld TCP (supports Follow Radio PTT). Trim TX Drive + USB MOD Level for
-    0 dB ALC.
+  - PTT: SET -> Connectors -> USB SEND = RTS (or DTR) and pick Serial COM
+    RTS/DTR in Mondrian, or Hamlib rigctld TCP (supports Follow Radio PTT).
+    Trim TX Drive + USB MOD Level for 0 dB ALC.
+  - Default CI-V Addresses:
+      IC-7300: 94h | IC-7300MK2: B6h | IC-705: A4h | IC-7610: 98h
 
-3. Icom IC-705 & IC-7610:
-  - Same USB-D, FIL1 = 3.0 kHz, SET -> Connectors -> MOD Input -> DATA MOD =
-    USB, USB MOD Level = 50%, USB AF/IF Output = AF, USB SEND = RTS/DTR (or
-    rigctld) flow as the IC-7300.
-  - Default CI-V addresses are A4h (IC-705) and 98h (IC-7610).
-
-4. Yaesu FT-710 / FT-DX10 / FT-DX101:
+3. Yaesu Modern SDRs (FT-710 / FT-DX10 / FT-DX101):
   - Driver & Ports: Install Yaesu Silicon Labs CP210x driver -> creates
     Enhanced COM (CAT), Standard COM (PTT), and USB Audio Device.
   - Mode: DATA-U (or front-panel PRESET).
@@ -96,7 +89,8 @@ Local Loopback check (test without a radio):
     Hamlib rigctld TCP on Enhanced COM (38400 bps). Trim TX Drive + USB MOD
     GAIN for 0 dB ALC.
 
-5. Yaesu FT-DX3000:
+4. Yaesu FT-DX3000 / FT-DX5000:
+  FT-DX3000 (built-in USB):
   - Driver & Ports: Install Yaesu's Silicon Labs CP210x USB driver first.
     Connecting USB creates two virtual COM ports (Enhanced COM for CAT,
     Standard COM for PTT) plus USB Audio CODEC in Windows.
@@ -127,7 +121,7 @@ Local Loopback check (test without a radio):
   - TX Level / ALC: Start at low RF power into a dummy load and trim Mondrian's
     TX Drive (dB) and menu 076 so the FT-DX3000 ALC meter stays at 0 dB.
 
-6. Yaesu FT-DX5000:
+  FT-DX5000 (external SCU-17 / rear PKT):
   - Interface: No built-in USB soundcard - connect an external USB audio/CAT
     interface (Yaesu SCU-17, Digirig, SignaLink, microHAM) to the rear
     PKT/DATA DIN jack + rear RS-232C CAT port.
@@ -143,7 +137,8 @@ Local Loopback check (test without a radio):
     rigctld TCP on the CAT COM port, or None / Manual with DATA VOX (073/074).
     Trim TX Drive for 0 dB ALC.
 
-7. Yaesu FT-991A:
+5. Yaesu FT-991A / FT-891:
+  FT-991A (3-digit menus):
   - Single USB cable (CP210x driver -> Enhanced COM + Standard COM + USB Audio
     CODEC). Mode DATA-USB, width >= 2.4 kHz.
   - Menus: 031 CAT RATE = 38400, 033 CAT RTS = DISABLE, 062 DATA MODE = OTHERS,
@@ -152,7 +147,7 @@ Local Loopback check (test without a radio):
     072 DATA PORT SELECT = USB, 073 DATA OUT LEVEL = 20-50.
   - PTT: Standard COM RTS or rigctld on Enhanced COM. Trim for 0 dB ALC.
 
-8. Yaesu FT-891:
+  FT-891 (05-06 / 08-xx menus):
   - External audio/PTT interface (Digirig, SignaLink, SCU-17) on rear DATA
     jack + USB CAT. Mode DATA, width >= 2.4 kHz.
   - Menus: 05-06 CAT RATE = 38400, 08-01 DATA MODE = OTHERS,
@@ -160,7 +155,7 @@ Local Loopback check (test without a radio):
     08-12 DAT BFO = USB.
   - PTT: Interface COM RTS/DTR, rigctld, or VOX. Trim for 0 dB ALC.
 
-9. Kenwood TS-590S / TS-590SG & TS-890S:
+6. Kenwood USB Rigs (TS-590S / TS-590SG / TS-890S):
   - Install CP210x driver BEFORE plugging USB. Mode USB (3.4 kHz max) or
     USB-DATA (2.5 kHz max), PROC/EQ OFF.
   - TS-590SG menus: 68 baud (115200 or 19200), 69 = USB (audio input),
@@ -168,7 +163,7 @@ Local Loopback check (test without a radio):
     on TS-890S: USB Audio input/output in Data settings).
   - PTT: rigctld CAT PTT or DATA VOX (76). Trim for minimal/0 ALC.
 
-10. Elecraft K3 / K3S & K4:
+7. Elecraft (K3 / K3S / K4):
   - Mode DATA, sub-mode DATA A, width >= 2.4 kHz.
   - K3/K3S: MIC SEL = LINE IN, CONFIG: PTT-KEY = RTS-OFF (or DTR-OFF),
     LINE OUT ~010.
@@ -177,13 +172,13 @@ Local Loopback check (test without a radio):
     for 4 solid bars with the 5th flickering (normal for Elecraft, not
     overdrive).
 
-11. Xiegu G90 & X6100:
+8. Xiegu (G90 / X6100):
   - Mode U-D (digital USB), filter >= 2.4 kHz.
   - X6100 uses built-in USB audio + CI-V (A4h @ 19200); G90 uses Digirig/CE-19
     on rear ACC + CI-V (19200).
   - PTT: rigctld or COM RTS/DTR. Trim TX Drive for 0 dB ALC.
 
-12. Other SSB / Soundcard (Generic):
+9. Other / Generic SSB Radio:
   - Radio RX In / Radio TX Out = the soundcard / interface audio device.
   - Mode USB / DATA-U, filter at least 2.4 kHz wide, processor and EQ off.
   - PTT Control: Hamlib rigctld TCP, Serial COM RTS/DTR, or None / Manual

@@ -443,17 +443,14 @@ void MondrianUI::draw_setup_guide_modal() {
 
         static const char* kRadioTypes[] = {
             "FlexRadio (SmartSDR / AetherSDR)",
-            "Icom IC-7300 & IC-7300MK2",
-            "Icom IC-705 & IC-7610",
-            "Yaesu FT-710 / FT-DX10 / FT-DX101",
-            "Yaesu FT-DX3000",
-            "Yaesu FT-DX5000",
-            "Yaesu FT-991A",
-            "Yaesu FT-891",
-            "Kenwood TS-590S / TS-590SG & TS-890S",
-            "Elecraft K3 / K3S & K4",
-            "Xiegu G90 & X6100",
-            "Other SSB / Soundcard (Generic)"
+            "Icom USB Rigs (IC-7300 / IC-7300MK2 / IC-705 / IC-7610)",
+            "Yaesu Modern SDRs (FT-710 / FT-DX10 / FT-DX101)",
+            "Yaesu FT-DX3000 / FT-DX5000",
+            "Yaesu FT-991A / FT-891",
+            "Kenwood USB Rigs (TS-590S / TS-590SG / TS-890S)",
+            "Elecraft (K3 / K3S / K4)",
+            "Xiegu (G90 / X6100)",
+            "Other / Generic SSB Radio"
         };
         constexpr int kNumRadioTypes = (int)(sizeof(kRadioTypes) / sizeof(kRadioTypes[0]));
         if (setup_guide_radio_idx_ < 0 || setup_guide_radio_idx_ >= kNumRadioTypes) {
@@ -479,6 +476,8 @@ void MondrianUI::draw_setup_guide_modal() {
 
         ImGui::BeginChild("SetupGuideScroll", ImVec2(0, -36), true);
 
+        const ImVec4 subheading_col(0.85f, 0.88f, 0.55f, 1.0f);
+
         if (setup_guide_radio_idx_ == 0) {
             ImGui::TextColored(heading_col, "FlexRadio (SmartSDR / AetherSDR)");
             ImGui::Spacing();
@@ -489,32 +488,29 @@ void MondrianUI::draw_setup_guide_modal() {
             bullet_wrapped("Optional hardware footswitch / external PTT: enable Follow Radio PTT (Footswitch) so keying via the radio's RCA PTT jack, hand mic, or Maestro switches Mondrian into TX (status shows [TX - EXT]).");
             bullet_wrapped("Adjust TX Drive (dB) so the Flex ALC meter stays at 0 dB. Start at low RF power into a dummy load.");
         } else if (setup_guide_radio_idx_ == 1) {
-            ImGui::TextColored(heading_col, "Icom IC-7300 & IC-7300MK2");
+            ImGui::TextColored(heading_col, "Icom USB Rigs (IC-7300 / IC-7300MK2 / IC-705 / IC-7610)");
             ImGui::Spacing();
             bullet_wrapped("Mode & Filter: USB-D, FIL1 = 3.0 kHz (>= 2.4 kHz), PROC / NB / NR / NOTCH OFF.");
             bullet_wrapped("Menu (SET -> Connectors): MOD Input -> DATA MOD = USB (or LAN on IC-7300MK2 over Icom Network); MOD Input -> USB MOD Level = 50% (starting point); USB AF/IF Output -> Output Select = AF, AF Output Level = 25-50% (target -20 to -15 dBFS on Radio RX); USB Serial Function / USB (B) Function (MK2) = CI-V; CI-V -> CI-V Baud Rate = 19200 or 115200 (avoid Auto), CI-V USB Echo Back = ON.");
-            bullet_wrapped("CI-V Address note: Original IC-7300 defaults to 94h; IC-7300MK2 defaults to B6h.");
             bullet_wrapped("Audio: Radio RX/TX = USB Audio CODEC.");
-            bullet_wrapped("PTT: Easiest no-extra-software option: set SET -> Connectors -> USB SEND = RTS (or DTR) and pick Serial COM RTS/DTR in Mondrian. Or use Hamlib rigctld TCP (supports Follow Radio PTT). Trim TX Drive + USB MOD Level for 0 dB ALC.");
-        } else if (setup_guide_radio_idx_ == 2) {
-            ImGui::TextColored(heading_col, "Icom IC-705 & IC-7610");
+            bullet_wrapped("PTT: SET -> Connectors -> USB SEND = RTS (or DTR) and pick Serial COM RTS/DTR in Mondrian, or use Hamlib rigctld TCP (supports Follow Radio PTT). Trim TX Drive + USB MOD Level for 0 dB ALC.");
             ImGui::Spacing();
-            bullet_wrapped("Mode & Filter: USB-D, FIL1 = 3.0 kHz (>= 2.4 kHz), PROC / NB / NR / NOTCH OFF.");
-            bullet_wrapped("Menu (SET -> Connectors): MOD Input -> DATA MOD = USB; MOD Input -> USB MOD Level = 50% (starting point); USB AF/IF Output -> Output Select = AF, AF Output Level = 25-50% (target -20 to -15 dBFS on Radio RX); CI-V Baud Rate = 19200 or 115200 (avoid Auto), CI-V USB Echo Back = ON.");
-            bullet_wrapped("CI-V Address note: Default CI-V addresses are A4h (IC-705) and 98h (IC-7610).");
-            bullet_wrapped("Audio: Radio RX/TX = USB Audio CODEC.");
-            bullet_wrapped("PTT: Set SET -> Connectors -> USB SEND = RTS (or DTR) and pick Serial COM RTS/DTR in Mondrian, or use Hamlib rigctld TCP (supports Follow Radio PTT). Trim TX Drive + USB MOD Level for 0 dB ALC.");
-        } else if (setup_guide_radio_idx_ == 3) {
-            ImGui::TextColored(heading_col, "Yaesu FT-710 / FT-DX10 / FT-DX101");
+            ImGui::TextColored(subheading_col, "Default CI-V Addresses");
+            ImGui::Indent(16.0f);
+            bullet_wrapped("IC-7300: 94h  |  IC-7300MK2: B6h  |  IC-705: A4h  |  IC-7610: 98h");
+            ImGui::Unindent(16.0f);
+        } else if (setup_guide_radio_idx_ == 2) {
+            ImGui::TextColored(heading_col, "Yaesu Modern SDRs (FT-710 / FT-DX10 / FT-DX101)");
             ImGui::Spacing();
             bullet_wrapped("Driver & Ports: Install Yaesu Silicon Labs CP210x driver -> creates Enhanced COM (CAT), Standard COM (PTT), and USB Audio Device.");
             bullet_wrapped("Mode: DATA-U (or front-panel PRESET).");
             bullet_wrapped("Menu (FUNC -> RADIO SETTING -> MODE PSK/DATA): TX BPF SEL = 50-3050 Hz (or 100-2900 Hz); MOD SOURCE = USB (or AUTO); USB MOD GAIN = 50 (starting point); RPTT SELECT = RTS. (FUNC -> OPERATION SETTING -> GENERAL -> CAT-1 RATE = 38400 bps default.)");
             bullet_wrapped("Audio: Radio RX/TX = USB Audio Device.");
             bullet_wrapped("PTT: Serial COM RTS on the Standard COM port (zero extra software), or Hamlib rigctld TCP on Enhanced COM (38400 bps). Trim TX Drive + USB MOD GAIN for 0 dB ALC.");
-        } else if (setup_guide_radio_idx_ == 4) {
-            ImGui::TextColored(heading_col, "Yaesu FT-DX3000");
+        } else if (setup_guide_radio_idx_ == 3) {
+            ImGui::TextColored(heading_col, "Yaesu FT-DX3000 / FT-DX5000");
             ImGui::Spacing();
+            ImGui::TextColored(subheading_col, "FT-DX3000 (built-in USB)");
             bullet_wrapped("Driver & Ports: Install Yaesu's Silicon Labs CP210x USB driver first. Connecting USB creates two virtual COM ports (Enhanced COM for CAT, Standard COM for PTT) plus USB Audio CODEC in Windows.");
             bullet_wrapped("Radio Mode: Set the FT-DX3000 to DATA-USB (keeps normal SSB voice settings untouched). Set front-panel WIDTH >= 2.4 kHz (3.0 kHz recommended).");
             bullet_wrapped("FT-DX3000 Menu Settings:");
@@ -537,49 +533,52 @@ void MondrianUI::draw_setup_guide_modal() {
             bullet_wrapped("Manual / VOX: select None / Manual if using rig DATA VOX or manual PTT.");
             ImGui::Unindent(16.0f);
             bullet_wrapped("TX Level / ALC: Start at low RF power into a dummy load and trim Mondrian's TX Drive (dB) and menu 076 so the FT-DX3000 ALC meter stays at 0 dB.");
-        } else if (setup_guide_radio_idx_ == 5) {
-            ImGui::TextColored(heading_col, "Yaesu FT-DX5000");
             ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+            ImGui::TextColored(subheading_col, "FT-DX5000 (external SCU-17 / rear PKT)");
             bullet_wrapped("Interface: No built-in USB soundcard - connect an external USB audio/CAT interface (Yaesu SCU-17, Digirig, SignaLink, microHAM) to the rear PKT/DATA DIN jack + rear RS-232C CAT port.");
             bullet_wrapped("Mode & Filter: USB (recommended over PKT-U to avoid PKT RX bandwidth limits; set width >= 2.4 kHz, 2.8-3.0 kHz ideal, Processor/EQ OFF). If using PKT-U, set 083 PKT LCUT = OFF, 085 PKT HCUT = OFF, and match 087 PKT DISP / 088 PKT SHIFT.");
             bullet_wrapped("Menu Settings: 032 CAT RATE = 38400; 069 DATA IN SELECT = DATA; 070 DATA TX GAIN = start 30-50; 072 DATA OUT LEVEL = adjust for -20 to -15 dBFS in Mondrian; 103 A3J MIC SEL = DATA (when running in plain USB via rear DATA; return to FRONT for voice mic).");
             bullet_wrapped("PTT: Interface Standard COM RTS (separate from CAT COM), or Hamlib rigctld TCP on the CAT COM port, or None / Manual with DATA VOX (073/074). Trim TX Drive for 0 dB ALC.");
-        } else if (setup_guide_radio_idx_ == 6) {
-            ImGui::TextColored(heading_col, "Yaesu FT-991A");
+        } else if (setup_guide_radio_idx_ == 4) {
+            ImGui::TextColored(heading_col, "Yaesu FT-991A / FT-891");
             ImGui::Spacing();
+            ImGui::TextColored(subheading_col, "FT-991A (3-digit menus)");
             bullet_wrapped("Driver & Ports: Single USB cable (CP210x driver -> Enhanced COM + Standard COM + USB Audio CODEC).");
             bullet_wrapped("Mode & Filter: DATA-USB, width >= 2.4 kHz.");
             bullet_wrapped("Menus: 031 CAT RATE = 38400; 033 CAT RTS = DISABLE; 062 DATA MODE = OTHERS; 064/065 OTHER DISP/SHIFT = 1500 Hz; 066/068 DATA LCUT/HCUT = OFF; 070 DATA IN SELECT = REAR; 071 DATA PTT SELECT = RTS; 072 DATA PORT SELECT = USB; 073 DATA OUT LEVEL = 20-50.");
             bullet_wrapped("PTT: Standard COM RTS or Hamlib rigctld TCP on Enhanced COM. Trim TX Drive for 0 dB ALC.");
-        } else if (setup_guide_radio_idx_ == 7) {
-            ImGui::TextColored(heading_col, "Yaesu FT-891");
             ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+            ImGui::TextColored(subheading_col, "FT-891 (05-06 / 08-xx menus)");
             bullet_wrapped("Interface: External audio/PTT interface (Digirig, SignaLink, SCU-17) on rear DATA jack + USB CAT.");
             bullet_wrapped("Mode & Filter: DATA, width >= 2.4 kHz.");
             bullet_wrapped("Menus: 05-06 CAT RATE = 38400; 08-01 DATA MODE = OTHERS; 08-03/08-04 OTHERS DISP/SHIFT = 1500 Hz; 08-11 DATA OUT LEVEL = 50; 08-12 DAT BFO = USB.");
             bullet_wrapped("PTT: Interface COM RTS/DTR, Hamlib rigctld TCP, or VOX. Trim TX Drive for 0 dB ALC.");
-        } else if (setup_guide_radio_idx_ == 8) {
-            ImGui::TextColored(heading_col, "Kenwood TS-590S / TS-590SG & TS-890S");
+        } else if (setup_guide_radio_idx_ == 5) {
+            ImGui::TextColored(heading_col, "Kenwood USB Rigs (TS-590S / TS-590SG / TS-890S)");
             ImGui::Spacing();
             bullet_wrapped("Driver: Install Silicon Labs CP210x driver BEFORE plugging in USB.");
             bullet_wrapped("Mode & Filter: USB (3.4 kHz max) or USB-DATA (2.5 kHz max), PROC / EQ OFF.");
             bullet_wrapped("Menus (TS-590SG): 68 baud (115200 or 19200), 69 = USB (audio input), 70 = REAR, 71/72 USB audio levels 1-4 (on TS-590S: 63 = USB, 64/65 levels; on TS-890S: USB Audio input/output in Data settings).");
             bullet_wrapped("PTT: Hamlib rigctld CAT PTT or DATA VOX (menu 76). Trim TX Drive for minimal / 0 ALC.");
-        } else if (setup_guide_radio_idx_ == 9) {
-            ImGui::TextColored(heading_col, "Elecraft K3 / K3S & K4");
+        } else if (setup_guide_radio_idx_ == 6) {
+            ImGui::TextColored(heading_col, "Elecraft (K3 / K3S / K4)");
             ImGui::Spacing();
             bullet_wrapped("Mode & Filter: DATA, sub-mode DATA A, width >= 2.4 kHz.");
             bullet_wrapped("K3 / K3S: MIC SEL = LINE IN, CONFIG: PTT-KEY = RTS-OFF (or DTR-OFF), LINE OUT ~010.");
             bullet_wrapped("K4: USB-B USB AUDIO CODEC + TX -> Line IN = Sound Card, COM RTS or Hamlib rigctld TCP.");
             bullet_wrapped("Elecraft ALC note: In DATA A, Elecraft's meter shows drive level - adjust for 4 solid bars with the 5th flickering (normal for Elecraft, not overdrive).");
-        } else if (setup_guide_radio_idx_ == 10) {
-            ImGui::TextColored(heading_col, "Xiegu G90 & X6100");
+        } else if (setup_guide_radio_idx_ == 7) {
+            ImGui::TextColored(heading_col, "Xiegu (G90 / X6100)");
             ImGui::Spacing();
             bullet_wrapped("Mode & Filter: U-D (digital USB), filter >= 2.4 kHz.");
             bullet_wrapped("Audio & CAT: X6100 uses built-in USB audio + CI-V (A4h @ 19200); G90 uses Digirig/CE-19 on rear ACC + CI-V (19200).");
             bullet_wrapped("PTT: Hamlib rigctld TCP or Serial COM RTS/DTR. Trim TX Drive for 0 dB ALC.");
         } else {
-            ImGui::TextColored(heading_col, "Other SSB / Soundcard (Generic)");
+            ImGui::TextColored(heading_col, "Other / Generic SSB Radio");
             ImGui::Spacing();
             bullet_wrapped("Radio RX In / Radio TX Out = the soundcard / interface audio device.");
             bullet_wrapped("Mode USB / DATA-U, filter at least 2.4 kHz wide, processor and EQ off.");
