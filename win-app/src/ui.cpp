@@ -1,6 +1,7 @@
 #include "ui.h"
 
 #include <windows.h>
+#include <shellapi.h>
 #include <GL/gl.h>
 
 #include "imgui.h"
@@ -389,7 +390,7 @@ void MondrianUI::draw_about_modal() {
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(620, 460), ImGuiCond_Appearing);
     if (ImGui::BeginPopupModal("About / Licenses", nullptr, ImGuiWindowFlags_None)) {
-        ImGui::Text("Mondrian Windows app");
+        ImGui::Text("Mondrian Windows app v1.2");
         ImGui::Separator();
         ImGui::TextWrapped("Neural digital voice transceiver for HF SSB radio.");
         ImGui::Spacing();
@@ -585,6 +586,24 @@ void MondrianUI::draw_setup_guide_modal() {
             bullet_wrapped("PTT Control: Hamlib rigctld TCP, Serial COM RTS/DTR, or None / Manual (VOX).");
             bullet_wrapped("Adjust TX Drive (dB) for 0 dB ALC.");
         }
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::TextColored(heading_col, "Finding Activity");
+        ImGui::Spacing();
+        bullet_wrapped("Check Pieter N4IP's live map, \"HF Digital Voice Reporter\", to see who is on Mondrian, Escher, NORA, and FreeDV right now and on what frequency.");
+        if (ImGui::Button("Open HF Digital Voice Reporter")) {
+            ShellExecuteW(nullptr, L"open", L"https://hamdv.rfcake.com", nullptr, nullptr, SW_SHOWNORMAL);
+        }
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("https://hamdv.rfcake.com");
+        ImGui::Spacing();
+        bullet_wrapped("Mode: use USB on all HF bands (per Mondrian's waveform spec, matching FreeDV RADEV2).");
+        bullet_wrapped("Common US / Region 2 HF digital voice watering holes (USB, +/- QRM): 3.850, 7.177 / 7.197, 14.236, and 28.330 MHz.");
+        bullet_wrapped("Note: these are shared HF DV calling frequencies (there are no official Mondrian-only frequencies yet). Stay off 60m in the US (Part 97 restricts 60m phone to J3E).");
 
         ImGui::EndChild();
 

@@ -1,5 +1,5 @@
-Mondrian for Windows (Portable)
-===============================
+Mondrian for Windows (Portable) v1.2
+====================================
 
 1. What This Zip Contains
 -------------------------
@@ -225,7 +225,24 @@ You can test Mondrian end-to-end using only your PC mic and headphones:
      and impulse displays.
 
 
-6. Operating Tips
+6. Finding Activity
+-------------------
+  - Live Map : Check Pieter N4IP's live map, "HF Digital Voice Reporter"
+    (https://hamdv.rfcake.com), to see who is on Mondrian, Escher, NORA, and
+    FreeDV right now and on what frequency.
+  - Sideband : Use USB on all HF bands (per Mondrian's waveform spec, matching
+    FreeDV RADEV2).
+  - Common US / Region 2 HF digital voice watering holes (USB, +/- QRM):
+      * 3.850 MHz
+      * 7.177 / 7.197 MHz
+      * 14.236 MHz
+      * 28.330 MHz
+  - Notes    : These are shared HF DV calling frequencies (there are no
+    official Mondrian-only frequencies yet). Stay off 60m in the US (Part 97
+    restricts 60m phone to J3E).
+
+
+7. Operating Tips
 -----------------
   - Spacebar PTT : Hold Spacebar to transmit (automatically disabled while
     typing in Callsign, Grid, or other text boxes).
@@ -247,7 +264,7 @@ You can test Mondrian end-to-end using only your PC mic and headphones:
     exported to CSV.
 
 
-7. License & Attributions
+8. License & Attributions
 -------------------------
 Mondrian is licensed under the MIT License:
   Copyright (c) 2026 Pieter Ibelings

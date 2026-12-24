@@ -87,7 +87,10 @@ jobs:
       - name: Package portable zip
         shell: pwsh
         run: |
-          $pkgDir = 'dist\Mondrian-win64'
+          $pkgName = 'Mondrian-v1.2-win64'
+          $pkgDir = "dist\$pkgName"
+          $zipPath = "dist\$pkgName.zip"
+          if (Test-Path $pkgDir) { Remove-Item -Recurse -Force $pkgDir }
           New-Item -ItemType Directory -Force -Path "$pkgDir\weights" | Out-Null
           New-Item -ItemType Directory -Force -Path 'dist-selftest' | Out-Null
 
@@ -97,19 +100,25 @@ jobs:
           Copy-Item 'LICENSE' "$pkgDir\LICENSE"
           Copy-Item 'win-app\README-Windows.txt' "$pkgDir\README-Windows.txt"
 
-          Compress-Archive -Path "$pkgDir\*" -DestinationPath 'dist\Mondrian-win64.zip' -Force
+          Compress-Archive -Path $pkgDir -DestinationPath $zipPath -Force
 
-          Write-Host "=== Contents of dist\Mondrian-win64.zip ==="
-          tar -tf 'dist\Mondrian-win64.zip'
+          Write-Host "=== Contents of $zipPath ==="
+          $entries = & tar -tf $zipPath
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $entries | ForEach-Object { Write-Host $_ }
+          $bad = $entries | Where-Object { $_ -and (-not $_.StartsWith("$pkgName/")) }
+          if ($bad) {
+            Write-Error "Unexpected zip entries not under $pkgName/: $($bad -join ', ')"
+            exit 1
+          }
 
           Copy-Item 'win-app\build\bin\Release\mondrian_selftest.exe' 'dist-selftest\mondrian_selftest.exe'
 
-      - name: Upload Mondrian-win64 artifact
+      - name: Upload Mondrian-v1.2-win64 artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Mondrian-win64
-          path: dist/Mondrian-win64.zip
+          name: Mondrian-v1.2-win64
+          path: dist/Mondrian-v1.2-win64.zip
           if-no-files-found: error
 
       - name: Upload mondrian-selftest artifact

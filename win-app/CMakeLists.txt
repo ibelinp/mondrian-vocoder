@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(MondrianWin LANGUAGES C CXX)
+project(MondrianWin VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
