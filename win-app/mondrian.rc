@@ -1,0 +1,5 @@
+#include "src/resource.h"
+
+// Official Mondrian app icon by Pieter Ibelings (N4IP),
+// from https://github.com/ibelinp/mondrian-vocoder-demo (icon.png).
+IDI_APPICON ICON "assets/mondrian.ico"
