@@ -332,7 +332,7 @@ Mac app that sends your own voice through a simulated HF link.
 
 | Path | What |
 |---|---|
-| `c/` | the library (`mondrian.h`, `mondrian.c`, `rx.inc`), a command-line tool, tests, a simulated HF channel |
+| `c/` | the library (`mondrian.h`, `mondrian.c`, `rx.inc`, `notch.inc`), a command-line tool, tests, a simulated HF channel |
 | `weights/mondrian.bin` | the trained networks, 8-bit (15 MB); the 32-bit original is with the [release](https://github.com/ibelinp/mondrian-vocoder/releases/latest) |
 | `weights/mondrian_lite.bin` | the smaller networks of Mondrian Lite, 8-bit (3.2 MB) |
 | `example/` | a speech file to try |

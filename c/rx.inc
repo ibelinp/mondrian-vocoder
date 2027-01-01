@@ -43,7 +43,10 @@
 #define KAPPA ((NFFT / (float)NC) / 50.0f)
 #define ESN0_PER_SNR (3000.0f * NFFT / FS / NC)
 
+#include "notch.inc"
+
 typedef struct {
+    notch_t notch;                /* takes steady carriers out of the input */
     cpx fir[RX_TAPS];
     float hist[RX_TAPS];
     cpx *buf;                     /* band-passed analytic signal */
@@ -119,7 +122,7 @@ static void rx_close(mondrian_t *m) {
 
 void mondrian_rx_reset(mondrian_t *m) {
     rx_t *r = m->rx;
-    memset(r->hist, 0, sizeof r->hist);
+    memset(r->hist, 0, sizeof r->hist); memset(&r->notch, 0, sizeof r->notch);
     r->base = 0; r->len = 0;
     r->sync = 0; r->lost = 0; r->last_search = 0; r->fresh = 0; r->searches = 0; r->last_probe = 0; r->probe_n = 0; r->verify_left = 0;
     r->id_n = 0; memset(r->id_acc, 0, sizeof r->id_acc);
@@ -642,7 +645,7 @@ int mondrian_rx(mondrian_t *m, const float *modem, int n, float *out) {
         }
         for (int i = 0; i < chunk; i++) {
             memmove(r->hist, r->hist + 1, sizeof(float) * (RX_TAPS - 1));
-            r->hist[RX_TAPS - 1] = modem[i];
+            r->hist[RX_TAPS - 1] = notch(&r->notch, modem[i]);
             float sr = 0, si = 0;
             for (int k = 0; k < RX_TAPS; k++) {       /* convolution: newest sample meets tap 0 */
                 sr += r->fir[RX_TAPS - 1 - k].re * r->hist[k]; si += r->fir[RX_TAPS - 1 - k].im * r->hist[k];

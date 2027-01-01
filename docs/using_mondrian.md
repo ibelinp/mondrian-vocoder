@@ -5,8 +5,8 @@ is 8 kHz mono float: ordinary audio, into and out of an SSB radio.
 
 ## Adding it
 
-- Add `c/mondrian.c`, `c/mondrian.h` and `c/rx.inc`. Only `mondrian.c` is compiled; it
-  includes `rx.inc`.
+- Add `c/mondrian.c`, `c/mondrian.h`, `c/rx.inc` and `c/notch.inc`. Only `mondrian.c` is compiled; it
+  includes the other two.
 - Compile with `-O3 -ffast-math`, in debug builds too: without optimisation it is
   several times slower.
 - Ship one weights file with your program and give its path to `mondrian_open`, which
@@ -20,6 +20,14 @@ is 8 kHz mono float: ordinary audio, into and out of an SSB radio.
   send and the other to receive.
 - The Lite file needs the library from 23 December 2026 or later; older copies refuse it
   (`mondrian_open` returns NULL).
+
+### Taking over the changes of 1 January 2027
+
+Replace `c/rx.inc` and add `c/notch.inc` beside it. The receiver now finds steady carriers on top of
+the signal (a broadcast station, someone tuning up) and takes them out, up to four at a time. The
+calls, the weights and the signal are the same, so your program does not change, and old and new
+stations work together. Without a carrier the sound is the same as before, to the bit. It needs
+16 kB more memory and no measurable computing.
 
 ## Rules
 
@@ -56,6 +64,7 @@ Into the radio:
    does not clip. `out` needs room for `MONDRIAN_RX_MAX_OUT(n)` samples.
 2. It returns 0 while there is no signal. It finds one by itself up to about 200 Hz off tune.
 3. Play what comes out as it is. Turn off noise reduction, noise blanker and notch in the radio.
+   The receiver removes steady carriers by itself.
 
 `mondrian_rx_status` gives lock, SNR in 3 kHz, tuning error, callsign and grid. The other calls in
 `mondrian.h` are for displays.
