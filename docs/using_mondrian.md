@@ -23,11 +23,15 @@ is 8 kHz mono float: ordinary audio, into and out of an SSB radio.
 
 ### Taking over the changes of 1 January 2027
 
-Replace `c/rx.inc` and add `c/notch.inc` beside it. The receiver now finds steady carriers on top of
-the signal (a broadcast station, someone tuning up) and takes them out, up to four at a time. The
-calls, the weights and the signal are the same, so your program does not change, and old and new
-stations work together. Without a carrier the sound is the same as before, to the bit. It needs
-16 kB more memory and no measurable computing.
+Replace `c/rx.inc` and add `c/notch.inc` beside it. The calls, the weights and the signal are the
+same, so your program does not change, and old and new stations work together.
+
+- **Carriers.** The receiver finds steady carriers on top of the signal (a broadcast station, someone
+  tuning up) and takes them out, up to four at a time.
+- **Static crashes.** A pilot under a crash is left out, the decoder is told which symbols were hit,
+  and the input is limited while locked. Measured on simulated crashes only, not yet on the air.
+
+It needs 16 kB more memory and no measurable computing.
 
 ## Rules
 
@@ -64,7 +68,7 @@ Into the radio:
    does not clip. `out` needs room for `MONDRIAN_RX_MAX_OUT(n)` samples.
 2. It returns 0 while there is no signal. It finds one by itself up to about 200 Hz off tune.
 3. Play what comes out as it is. Turn off noise reduction, noise blanker and notch in the radio.
-   The receiver removes steady carriers by itself.
+   The receiver removes steady carriers and limits static crashes by itself.
 
 `mondrian_rx_status` gives lock, SNR in 3 kHz, tuning error, callsign and grid. The other calls in
 `mondrian.h` are for displays.
