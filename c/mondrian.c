@@ -118,6 +118,27 @@ static float dot(const float *restrict a, const float *restrict b, int n) {
     for (; i < n; i++) t += a[i] * b[i];
     return t;
 }
+#elif defined(_M_X64)
+/* The same eight sums for Microsoft's compiler, which has no vector types
+ * and leaves the plain loop below scalar. */
+#include <xmmintrin.h>
+static float dot(const float *restrict a, const float *restrict b, int n) {
+    __m128 s[8];
+    float v[4], t;
+    int i = 0, k;
+    for (k = 0; k < 8; k++) s[k] = _mm_setzero_ps();
+#define MULADD(k) s[k] = _mm_add_ps(s[k], _mm_mul_ps(_mm_loadu_ps(a + i + 4 * k), _mm_loadu_ps(b + i + 4 * k)))
+    for (; i + 31 < n; i += 32) {
+        MULADD(0); MULADD(1); MULADD(2); MULADD(3);
+        MULADD(4); MULADD(5); MULADD(6); MULADD(7);
+    }
+#undef MULADD
+    for (k = 1; k < 8; k++) s[0] = _mm_add_ps(s[0], s[k]);
+    _mm_storeu_ps(v, s[0]);
+    t = v[0] + v[1] + v[2] + v[3];
+    for (; i < n; i++) t += a[i] * b[i];
+    return t;
+}
 #else
 static float dot(const float *restrict a, const float *restrict b, int n) {
     float s0 = 0, s1 = 0, s2 = 0, s3 = 0;
